@@ -12,7 +12,7 @@ import { CrxWalkingProcessor } from './processor/processor-crx.ts';
 import { WalkingProcessor } from './processor/processor-walk.ts';
 import type { Processor } from './processor/processor.ts';
 import * as storage from './storage.ts';
-import type { Listing } from './types.ts';
+import type { Capabilities, Listing } from './types.ts';
 import { readUserData } from './user.ts';
 import { isString } from './utils.ts';
 
@@ -37,13 +37,20 @@ import { isString } from './utils.ts';
         `<span style="background:green">${' '.repeat(4)}</span>`,
         'Log directory is ' + path.join(os.tmpdir(), 'snail') + '\n');
 
-    const capabilities = await log.withSpinner(
-        async () => net.init(),
-        'Authenticating at ' + userData.settings.url);
-    if (capabilities.authenticated) {
+    const scanPath = userData.settings.path;
+    const offline = isString(scanPath) && scanPath.startsWith('cache:');
+
+    let capabilities: Capabilities = { authenticated: false };
+    if (!offline) {
+        capabilities = await log.withSpinner(
+            async () => net.init(),
+            'Authenticating at ' + userData.settings.url);
+        if (!capabilities.authenticated) {
+            // Scanning without access would only cache empty lists and error stubs
+            log.error('Authentication failed. Exiting');
+            process.exit(1);
+        }
         log.debug(`Authenticated at ${userData.settings.url} (crx: ${capabilities.crxde ? 'yes' : 'no'})`);
-    } else {
-        log.debug('Authentication failed. Will attempt to use cached data, or else exit ');
     }
 
     let contentProcessor: Processor = userData.settings.sourcing !== 'walk' && capabilities.crxde ?
@@ -51,8 +58,7 @@ import { isString } from './utils.ts';
         new WalkingProcessor();
 
     let listing: Listing;
-    const scanPath = userData.settings.path;
-    if (isString(scanPath) && scanPath.startsWith('cache:')) {
+    if (isString(scanPath) && offline) {
         contentProcessor = new CacheProcessor();
         listing = { [scanPath.replace(/^cache:/, '')]: [] };
     } else {

@@ -11,8 +11,17 @@ function currentFile(url: string = import.meta.url): string {
     return fileURLToPath(url);
 }
 
+/** Includes the underlying `cause` (undici reports every network failure as a bare "fetch failed") */
 function errorMessage(error: unknown): string {
     if (error instanceof Error && error.message) {
+        const cause: unknown = error.cause;
+        if (cause instanceof Error) {
+            const code = (cause as { code?: unknown }).code;
+            const detail = typeof code === 'string' && !cause.message.includes(code) ? `${code}: ${cause.message}` : cause.message;
+            if (detail && detail !== error.message) {
+                return `${error.message} (${detail})`;
+            }
+        }
         return error.message;
     }
     return String(error);

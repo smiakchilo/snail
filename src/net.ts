@@ -1,17 +1,35 @@
 import { fetch as undiciFetch, request as undiciRequest, ProxyAgent } from 'undici';
 import type { Dispatcher, Response } from 'undici';
 import syncFetch from 'sync-fetch';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import * as log from './log/log.ts';
+import { sso } from './sso.ts';
+import * as storage from './storage.ts';
 import { TaskQueue } from './task.ts';
 import type { Capabilities, Settings } from './types.ts';
 import { activeSettings } from './user.ts';
-import { errorMessage } from './utils.ts';
+import { errorMessage, isObject, isString } from './utils.ts';
 
 const AUTH_TIMEOUT_MS = 10000;
+const COOKIE_PREFIX = 'login-token=';
+const SIGN_IN_ATTEMPTS = 2;
 
 let cookie: string | null = null;
+/** True when the cookie came from the browser sign-in, so a rejected session can be renewed the same way */
+let ssoSession = false;
+let renewal: Promise<boolean> | undefined;
+let onFatal: (message: string) => never = (message) => {
+    log.error(message);
+    process.exit(1);
+};
 
 // process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+
+/** Replaces the handler of unrecoverable authentication failures during a run (the default exits the process) */
+export function setFatalHandler(handler: (message: string) => never): void {
+    onFatal = handler;
+}
 
 export async function init(): Promise<Capabilities> {
     const settings = activeSettings();
@@ -20,16 +38,29 @@ export async function init(): Promise<Capabilities> {
         authenticated: false,
     };
 
+    cookie = null;
+    ssoSession = false;
+    renewal = undefined;
+
+    if (Object.hasOwn(settings, 'token')) {
+        log.warn('The "token" setting is no longer supported and is ignored. Remove it from the script settings');
+    }
+
     // Authentication
-    if (!settings.token) {
+    if (settings.auth) {
         const tokenCookie = await getAuthCookie(settings);
         if (!tokenCookie) {
             log.error('Unable to authenticate: no cookie received');
             return capabilities;
         }
         cookie = tokenCookie;
+    } else if (sso.isSsoHost(settings.url)) {
+        if (!await signInWithBrowser(settings)) {
+            return capabilities;
+        }
     } else {
-        cookie = 'login-token=' + settings.token;
+        log.error('Failed to authenticate: "auth" is not set in the settings, and single sign-on is available only for Adobe-hosted AEM');
+        return capabilities;
     }
     capabilities.authenticated = true;
 
@@ -50,21 +81,56 @@ export async function init(): Promise<Capabilities> {
     return capabilities;
 }
 
-/** GET with the session cookie. Resolves to `undefined` (and logs) if the server cannot be reached */
-export function fetch(url: string): Promise<Response | undefined> {
+/**
+ * GET with the session cookie. Resolves to `undefined` (and logs) if the server cannot be reached.
+ * A signed-in (SSO) session that the server rejects is renewed once, shared by all concurrent requests
+ */
+export async function fetch(url: string): Promise<Response | undefined> {
+    const usedCookie = cookie;
+    const response = await rawFetch(url, usedCookie);
+    if (!response || !ssoSession || !isRejected(response)) {
+        return response;
+    }
+    await response.body?.cancel();
+    if (!await renewSession(usedCookie)) {
+        return onFatal('The session expired and signing in again failed. Stopping the run: nothing can be scanned without access');
+    }
+    const retry = await rawFetch(url, cookie);
+    if (retry && isRejected(retry)) {
+        return onFatal('The server still rejects the new session. Stopping the run');
+    }
+    return retry;
+}
+
+let sharedProxyAgent: { uri: string, agent: ProxyAgent } | undefined;
+
+/** One agent per run, so that connections to the proxy are pooled and reused instead of opened per request */
+function proxyAgent(uri: string): ProxyAgent {
+    if (sharedProxyAgent?.uri !== uri) {
+        sharedProxyAgent = { uri, agent: new ProxyAgent({ uri }) };
+    }
+    return sharedProxyAgent.agent;
+}
+
+function rawFetch(url: string, sessionCookie: string | null): Promise<Response | undefined> {
     const settings = activeSettings();
     const requestArgs: NonNullable<Parameters<typeof undiciFetch>[1]> = {
         method: 'GET',
-        headers: requestHeaders(),
+        headers: sessionCookie ? { 'Cookie': sessionCookie } : {},
     };
     if (settings.proxy) {
-        requestArgs.dispatcher = new ProxyAgent({ uri: settings.proxy });
+        requestArgs.dispatcher = proxyAgent(settings.proxy);
     }
     return undiciFetch(url, requestArgs)
         .catch((e: unknown): undefined => {
             log.error(`Error connecting to ${url}: ${errorMessage(e)}`);
             return undefined;
         });
+}
+
+/** Adobe answers API requests without a valid session with 401 (a page request is redirected to the login page) */
+function isRejected(response: Response): boolean {
+    return response.status === 401 || (response.redirected && /\/login\.html/.test(response.url));
 }
 
 /** Blocking GET with the session cookie. Does not honour `settings.proxy` (KI-13) */
@@ -91,9 +157,121 @@ function requestHeaders(): Record<string, string> {
     return cookie ? { 'Cookie': cookie } : {};
 }
 
+/* ----------------------
+   Browser single sign-on
+   ---------------------- */
+
+interface SavedSession {
+    cookie: string;
+    obtainedAt: number;
+}
+
+function cookieValue(sessionCookie: string | null): string | undefined {
+    return sessionCookie?.startsWith(COOKIE_PREFIX) ? sessionCookie.substring(COOKIE_PREFIX.length) : undefined;
+}
+
+function sessionKey(settings: Settings): string {
+    return `auth/${new URL(settings.url).hostname}.json`;
+}
+
+function readSavedSession(settings: Settings): SavedSession | undefined {
+    const saved = storage.instance().get(sessionKey(settings));
+    if (isObject(saved) && isString(saved['cookie']) && saved['cookie'].startsWith(COOKIE_PREFIX) && typeof saved['obtainedAt'] === 'number') {
+        return { cookie: saved['cookie'], obtainedAt: saved['obtainedAt'] };
+    }
+    return undefined;
+}
+
+function saveSession(settings: Settings, sessionCookie: string): void {
+    const key = sessionKey(settings);
+    const session: SavedSession = { cookie: sessionCookie, obtainedAt: Date.now() };
+    storage.instance().set(key, session);
+    try {
+        fs.chmodSync(storage.instance().getName(key), 0o600);
+    } catch {
+        // Not supported on this file system
+    }
+}
+
+/** Uses the saved session while the server accepts it, otherwise asks the user to sign in in a browser window */
+async function signInWithBrowser(settings: Settings): Promise<boolean> {
+    const rejected: string[] = [];
+    const saved = readSavedSession(settings);
+    if (saved) {
+        cookie = saved.cookie;
+        const state = await probeSession(settings);
+        if (state === 'valid') {
+            ssoSession = true;
+            log.debug(`Reusing the saved session from ${new Date(saved.obtainedAt).toLocaleString()}`);
+            return true;
+        }
+        if (state === 'unreachable') {
+            return false;
+        }
+        rejected.push(cookieValue(saved.cookie) ?? '');
+        log.debug('The saved session is no longer accepted by the server');
+    }
+    return acquireSession(settings, rejected);
+}
+
+async function acquireSession(settings: Settings, rejected: string[]): Promise<boolean> {
+    const ignoreValues = rejected.filter(Boolean);
+    for (let attempt = 0; attempt < SIGN_IN_ATTEMPTS; attempt++) {
+        let value: string;
+        try {
+            value = await sso.acquire({
+                url: settings.url,
+                proxy: settings.proxy,
+                profileDir: path.join(storage.instance().dir, 'browser-profile'),
+                ignoreValues,
+            });
+        } catch (e) {
+            log.error(`Failed to sign in: ${errorMessage(e)}`);
+            return false;
+        }
+        cookie = COOKIE_PREFIX + value;
+        const state = await probeSession(settings);
+        if (state === 'valid') {
+            ssoSession = true;
+            saveSession(settings, cookie);
+            return true;
+        }
+        if (state === 'unreachable') {
+            return false;
+        }
+        ignoreValues.push(value);
+    }
+    log.error('Failed to sign in: the server does not accept the session obtained in the browser');
+    return false;
+}
+
+/** Re-runs the sign-in unless another request has already replaced the rejected cookie. Shared by concurrent callers */
+function renewSession(rejectedCookie: string | null): Promise<boolean> {
+    if (cookie !== rejectedCookie) {
+        return Promise.resolve(true);
+    }
+    renewal ??= (async () => {
+        log.warn('The session was rejected by the server. Sign in again in the browser window');
+        return acquireSession(activeSettings(), [cookieValue(rejectedCookie) ?? '']);
+    })().finally(() => {
+        renewal = undefined;
+    });
+    return renewal;
+}
+
+/** Whether the current cookie is accepted. Only a 401 (or a redirect to the login page) means "rejected" */
+async function probeSession(settings: Settings): Promise<'valid' | 'rejected' | 'unreachable'> {
+    const response = await rawFetch(`${settings.url.replace(/\/+$/, '')}/content.1.json`, cookie);
+    if (!response) {
+        return 'unreachable';
+    }
+    const rejected = isRejected(response);
+    await response.body?.cancel();
+    return rejected ? 'rejected' : 'valid';
+}
+
 async function getAuthCookie(settings: Settings): Promise<string | null> {
     if (!settings.auth) {
-        log.error('Failed to authenticate: neither "token" nor "auth" is set in the settings');
         return null;
     }
     const url = settings.url + '/libs/granite/core/content/login.html/j_security_check';
@@ -112,7 +290,7 @@ async function getAuthCookie(settings: Settings): Promise<string | null> {
         signal: controller.signal,
     };
     if (settings.proxy) {
-        requestArgs.dispatcher = new ProxyAgent({ uri: settings.proxy });
+        requestArgs.dispatcher = proxyAgent(settings.proxy);
     }
     try {
         const response = await undiciRequest(url, requestArgs);

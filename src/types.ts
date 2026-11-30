@@ -29,10 +29,8 @@ export interface Settings {
     url: string;
     /** Content root(s). `cache:/content/x` reads only from the local content cache */
     path: string | string[];
-    /** `user:password` for the form login */
+    /** `user:password` for the form login. Without it, Adobe-hosted AEM (`*.adobeaemcloud.com`) uses the browser sign-in */
     auth?: string;
-    /** Raw `login-token` cookie value; skips the login */
-    token?: string;
     proxy?: string;
     /** Concurrency for probes, tree walking and item processing. Must be a positive number */
     maxParallel: number;
