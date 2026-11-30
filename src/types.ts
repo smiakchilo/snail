@@ -50,6 +50,11 @@ export interface Settings {
      * `walk` forces the Sling JSON endpoints even when CRXDE is available
      */
     sourcing?: 'walk' | 'crx';
+    /**
+     * Builds the reference graph that `findReferences`/`findReferrers` need. Turned on automatically when a processor's
+     * source text contains a call such as `.findReferences(`; set it for calls made through helpers or aliases
+     */
+    references?: boolean;
     cacheResourceList?: Span | false;
     cacheResourceContent?: Span | false;
     storagePath?: string;

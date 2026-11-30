@@ -206,9 +206,9 @@ export class Node {
      * Finds the first page or asset that this item links to (through `/content/...` strings in its properties).
      * The promise settles only after the whole scan has finished, so rows written after the `await` appear after
      * the rows of all items.
-     * Several reference calls per item are allowed. On anything but a page or asset the result is empty. Use it only
-     * inside a processor function whose
-     * source text contains a call such as `.findReference(`
+     * Several reference calls per item are allowed. On anything but a page or asset the result is empty. Needs
+     * `settings.references`, or a processor function whose source text contains a call such as `.findReference(`;
+     * otherwise the promise is rejected
      *
      * @param filter - An optional predicate called with each candidate (a model instance); only candidates for
      * which it is truthy count. Without a filter the search follows links up to the default depth of 3 hops;
@@ -225,9 +225,9 @@ export class Node {
      * directly or through other items. Only items scanned in the current run are known.
      * The promise settles only after the whole scan has finished, so rows written after the `await` appear after
      * the rows of all items.
-     * Several reference calls per item are allowed. On anything but a page or asset the result is empty. Use it only
-     * inside a processor function whose
-     * source text contains a call such as `.findReferences(`
+     * Several reference calls per item are allowed. On anything but a page or asset the result is empty. Needs
+     * `settings.references`, or a processor function whose source text contains a call such as `.findReferences(`;
+     * otherwise the promise is rejected
      *
      * @param filterOrOptions - Either a predicate called with each candidate (a model instance), or a
      * `ReferenceOptions` object with `filter`, `maxDepth` (hops to follow; direct links are depth 1) and
@@ -245,9 +245,9 @@ export class Node {
      * Finds the first page or asset that links to this item (through `/content/...` strings in its properties).
      * The promise settles only after the whole scan has finished, so rows written after the `await` appear after
      * the rows of all items.
-     * Several reference calls per item are allowed. On anything but a page or asset the result is empty. Use it only
-     * inside a processor function whose
-     * source text contains a call such as `.findReferrer(`
+     * Several reference calls per item are allowed. On anything but a page or asset the result is empty. Needs
+     * `settings.references`, or a processor function whose source text contains a call such as `.findReferrer(`;
+     * otherwise the promise is rejected
      *
      * @param filter - An optional predicate called with each candidate (a model instance); only candidates for
      * which it is truthy count. Without a filter the search follows links up to the default depth of 3 hops;
@@ -264,9 +264,9 @@ export class Node {
      * directly or through other items. Only items scanned in the current run are known.
      * The promise settles only after the whole scan has finished, so rows written after the `await` appear after
      * the rows of all items.
-     * Several reference calls per item are allowed. On anything but a page or asset the result is empty. Use it only
-     * inside a processor function whose
-     * source text contains a call such as `.findReferrers(`
+     * Several reference calls per item are allowed. On anything but a page or asset the result is empty. Needs
+     * `settings.references`, or a processor function whose source text contains a call such as `.findReferrers(`;
+     * otherwise the promise is rejected
      *
      * @param filterOrOptions - Either a predicate called with each candidate (a model instance), or a
      * `ReferenceOptions` object with `filter`, `maxDepth` (hops to follow; direct links are depth 1) and

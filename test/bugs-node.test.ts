@@ -4,7 +4,7 @@ import { load } from './helpers.ts';
 
 // Defects that the type checker exposed during the TypeScript migration (see docs/KNOWN-ISSUES.md)
 const { Node } = await load<typeof import('../src/processor/node.ts')>('processor/node');
-
+const rm = await load<typeof import('../src/processor/reference-manager.ts')>('processor/reference-manager');
 const asset = new Node('/content/dam/a.png', {
     'jcr:primaryType': 'dam:Asset',
     'jcr:content': {
@@ -81,6 +81,7 @@ test('reference options passed by the caller are not mutated', async () => {
     const options = { maxResults: 1 };
     const filter = () => true;
     const page = new Node('/c/p', { 'jcr:primaryType': 'cq:Page' });
+    rm.default().begin(true);
     void page.listReferences(filter, options);
     assert.deepEqual(options, { maxResults: 1 });
 });

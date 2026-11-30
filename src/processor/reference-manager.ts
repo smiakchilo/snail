@@ -22,11 +22,15 @@ class ReferenceManager {
     callbacks: Record<string, ReferenceCallback[]> = {};
     storage: Record<string, ReferencedNode> = {};
     private finalized = false;
+    private enabled = false;
 
     /**
-     * Starts a new scan: calls made after the previous `finalize()` no longer resolve immediately
+     * Starts a new scan
+     *
+     * @param enabled - Whether the graph is built during this scan; without it reference queries throw
      */
-    begin(): void {
+    begin(enabled: boolean): void {
+        this.enabled = enabled;
         this.finalized = false;
     }
 
@@ -36,6 +40,12 @@ class ReferenceManager {
         methodName: ReferenceMethod,
         options: ReferenceOptions,
     ): void {
+        if (!this.enabled) {
+            throw new Error(
+                `Reference queries are not enabled (${path}): set \`references: true\` in the settings, ` +
+                    'or call findReferences/findReferrers directly in the processor function',
+            );
+        }
         if (this.finalized) {
             // The graph is gone, so a late call (e.g. from `after()`) can only be answered with an empty result
             callback(emptyReferences());

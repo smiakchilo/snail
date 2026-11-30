@@ -19,6 +19,7 @@ const n3 = page('/content/n3', { link: '/content/n4' });
 const n4 = page('/content/n4', { link: '/content/n1 /content/n5' });
 const n5 = page('/content/n5', { link: '/content/n5' });
 const n6 = page('/content/n6', { text: 'no links' });
+rm.default().begin(true);
 [n1, n2, n3, n4, n5, n6].forEach((p) => rm.default().checkIn(p));
 
 const component = new Node('/content/n2/jcr:content/par', { 'jcr:primaryType': 'nt:unstructured' });
@@ -62,7 +63,7 @@ test('T-REFS-NON-PAGE-NODE: components and unscanned pages resolve with an empty
 test('T-REFS-LATE-CALL: a call after finalize() resolves with an empty result', async () => {
     assert.deepEqual(await n2.findReferences(), []);
     assert.equal(await n2.findReferrer(), undefined);
-    rm.default().begin();
+    rm.default().begin(true);
     const x = page('/content/x', { link: '/content/y' });
     rm.default().checkIn(x);
     rm.default().checkIn(page('/content/y', { text: 'end' }));
@@ -72,6 +73,12 @@ test('T-REFS-LATE-CALL: a call after finalize() resolves with an empty result', 
         (await next).map((r) => r.getPath()),
         ['/content/y'],
     );
+});
+
+test('T-REFS-NOT-ENABLED: a call while the graph is off is rejected with a clear error', async () => {
+    rm.default().begin(false);
+    await assert.rejects(n2.findReferences(), /not enabled.*references: true/);
+    await assert.rejects(n2.findReferrer(), /not enabled/);
 });
 
 test('referrers are found transitively with the default depth', async () => {
