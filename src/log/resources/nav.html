@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <style>
+      html, body {
+          background-color: #c5e5ff;
+          font-family: sans-serif;
+          overflow: hidden;
+      }
+      body {
+          margin: 0;
+          padding: 0.45rem;
+      }
+      a {
+          border-radius: 0.2rem;
+          color: #003251;
+          margin: 0 0.5rem 0 0;
+          padding: 0.1rem 0.3rem;
+          text-decoration: none;
+      }
+      a:hover {
+          background-color: #fff6;
+      }
+      a.active {
+          background-color: #fff;
+          color: #000;
+      }
+  </style>
+  <script>
+      document.addEventListener('DOMContentLoaded', onLoad);
+      function onLoad() {
+          const parent = new URLSearchParams(window.location.search).get('parent').replace(/[/\\]+/g, '/');
+          document.querySelectorAll('a').forEach(function (anchor) {
+              if (anchor.href.endsWith(parent)) {
+                  anchor.classList.add('active');
+              }
+          });
+      }
+  </script>
+</head>
+<body>
+<!--body-->
+</body>
+</html>

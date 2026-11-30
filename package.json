@@ -1,0 +1,15 @@
+{
+  "name": "snail-cli",
+  "description": "Snail CLI for AEM",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/app.js",
+  "scripts": {
+    "snail": "node src/app.js"
+  },
+  "dependencies": {
+    "open": "^10.1.0",
+    "sync-fetch": "^0.6.0-2",
+    "undici": "^6.21.0"
+  }
+}

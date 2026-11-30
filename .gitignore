@@ -1,0 +1,10 @@
+.extras/
+.idea/
+docs/
+node_modules/
+
+script/*
+!script/util/
+
+AGENTS.md
+*.iml
