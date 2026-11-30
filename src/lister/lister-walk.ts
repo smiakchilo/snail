@@ -30,7 +30,7 @@ async function getTree(root: string, maxParallelTasks: number, timer: Timer): Pr
 
     const onStart = (path: string): void => {
         log.progress('Preparing list', `Fetching from ${path}`, { time: timer.elapsed() });
-    }
+    };
     const onSuccess = (node: TreeNode, childPaths: string[]): void => {
         for (const childPath of childPaths) {
             const childNode: TreeNode = { path: childPath, children: [] };
@@ -40,19 +40,19 @@ async function getTree(root: string, maxParallelTasks: number, timer: Timer): Pr
     };
     const onError = (node: TreeNode, error: unknown): void => {
         node._error = errorMessage(error);
-    }
+    };
     taskQueue.submit(() => getChildren(resourceTree, onStart, onSuccess, onError));
 
     await taskQueue.completed();
     return resourceTree;
-
 }
 
 async function getChildren(
     node: TreeNode,
     onStart: (path: string) => void,
     onSuccess: (node: TreeNode, childPaths: string[]) => void,
-    onError: (node: TreeNode, error: unknown) => void): Promise<string[]> {
+    onError: (node: TreeNode, error: unknown) => void,
+): Promise<string[]> {
     onStart(node.path);
     const url = net.getResourceUrl(node.path) + '.1.json?nojcrcontent=true';
     const response = await net.fetch(url);

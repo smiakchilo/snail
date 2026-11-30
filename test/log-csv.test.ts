@@ -39,5 +39,10 @@ test('csv report: rows start when the first label recurs; header from first row'
 });
 
 test('withSpinner stops its timer when the wrapped function fails', async () => {
-    await assert.rejects(log.withSpinner(async () => { throw new Error('boom'); }, 'working'), /boom/);
+    await assert.rejects(
+        log.withSpinner(async () => {
+            throw new Error('boom');
+        }, 'working'),
+        /boom/,
+    );
 });

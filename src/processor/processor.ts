@@ -1,10 +1,18 @@
 import * as log from '../log/log.ts';
-import { Node } from './node.ts';
+import { Node, visitForItem } from './node.ts';
 import referenceManager from './reference-manager.ts';
 import * as storage from '../storage.ts';
 import { TaskQueue } from '../task.ts';
 import { isNewerThan, Timer } from '../time.ts';
-import type { JcrObject, LifecycleHook, Listing, ProcessorFunction, ProgressOptions, Settings, Visitor } from '../types.ts';
+import type {
+    JcrObject,
+    LifecycleHook,
+    Listing,
+    ProcessorFunction,
+    ProgressOptions,
+    Settings,
+    Visitor,
+} from '../types.ts';
 import { activeSettings } from '../user.ts';
 import { errorMessage, getFunctionName, isFunction, isObject } from '../utils.ts';
 
@@ -14,7 +22,7 @@ const REFERENCE_MANAGER_METHODS = [
     'findReferrer',
     'findReferrers',
     'listReferences',
-    'listReferrers'
+    'listReferrers',
 ];
 
 // Tolerates whitespace between the method name and the parenthesis: type stripping turns type arguments
@@ -42,7 +50,9 @@ export class Processor {
         this.settings = activeSettings();
     }
 
-    /** `processors` are the exports of the user script; they are dispatched by function name */
+    /**
+     * `processors` are the exports of the user script; they are dispatched by function name
+     */
     async process(listing: Listing, ...processors: Array<ProcessorFunction | undefined>): Promise<void> {
         if (!isObject(listing)) {
             return;
@@ -76,20 +86,23 @@ export class Processor {
         };
         const onLoaded: OnLoaded = (path, content) => {
             traversedCount++;
-            const node = new (this.settings.model || Node)(
-                path, {
-                    'jcr:primaryType': Node.guessType(path.replace(/\/jcr:content$/i, ''), content),
-                    'jcr:content': content
-                });
+            const node = new (this.settings.model || Node)(path, {
+                'jcr:primaryType': Node.guessType(path.replace(/\/jcr:content$/i, ''), content),
+                'jcr:content': content,
+            });
             if (usesRefManager) {
                 referenceManager().checkIn(node);
             }
             // Lifecycle hooks (`before`/`after`) are in the list too; traversal ignores them because it dispatches by name
-            return node.visit(...(processors as Array<Visitor | undefined>));
+            return visitForItem(node, (error) => onError(path, error), ...(processors as Array<Visitor | undefined>));
         };
-        const onError: OnError = (_path, e) => {
-            log.error(errorMessage(e));
-            failedCount++;
+        const failedItems = new Set<string>();
+        const onError: OnError = (path, e) => {
+            log.error(`Error processing ${path}: ${errorMessage(e)}`);
+            if (!failedItems.has(path)) {
+                failedItems.add(path);
+                failedCount++;
+            }
         };
 
         const listingEntries = Object.entries(listing);
@@ -128,13 +141,17 @@ export class Processor {
         const storageInstance = storage.instance();
 
         if (cacheOptions.enabled) {
-            const cacheIsFresh = isNewerThan(storageInstance.getTimestamp(scanningRoot), this.settings.cacheResourceContent);
+            const cacheIsFresh = isNewerThan(
+                storageInstance.getTimestamp(scanningRoot),
+                this.settings.cacheResourceContent,
+            );
             if (cacheIsFresh) {
                 log.debug(`Using cached content from ${storageInstance.getName(cacheOptions.root)}`);
             } else {
                 await log.withSpinner(
                     async () => await storageInstance.removeAsync(scanningRoot),
-                    `Cache at ${storageInstance.getName(scanningRoot)} is outdated. Cleaning up...`);
+                    `Cache at ${storageInstance.getName(scanningRoot)} is outdated. Cleaning up...`,
+                );
                 log.debug(`Cleaned up cache at ${storageInstance.getName(scanningRoot)}`);
                 cacheWasVoided = true;
             }
@@ -159,7 +176,22 @@ export class Processor {
         cacheOptions: CacheOptions,
         onStart: OnStart,
         onLoaded: OnLoaded,
-        onError: OnError): Promise<unknown> {
+        onError: OnError,
+    ): Promise<unknown> {
+        try {
+            return await this.processItemContent(item, cacheOptions, onStart, onLoaded, onError);
+        } catch (error) {
+            return onError(item, error);
+        }
+    }
+
+    private async processItemContent(
+        item: string,
+        cacheOptions: CacheOptions,
+        onStart: OnStart,
+        onLoaded: OnLoaded,
+        onError: OnError,
+    ): Promise<unknown> {
         onStart(item);
         const cached = readFromCache(item, cacheOptions);
         if (cached) {
@@ -196,7 +228,9 @@ export class Processor {
         }
     }
 
-    /** Fetches the JSON content of an item. The result is validated by the caller */
+    /**
+     * Fetches the JSON content of an item. The result is validated by the caller
+     */
     async download(_path: string): Promise<unknown> {
         throw new Error('Must implement in a subclass');
     }
@@ -231,8 +265,12 @@ function store(path: string, cacheOptions: CacheOptions, content: unknown): void
    ------------------ */
 
 // The runner dispatches by function name, so a function named `before`/`after` is a lifecycle hook by contract
-function findLifecycleHook(processors: Array<ProcessorFunction | undefined>, name: 'before' | 'after'): LifecycleHook | undefined {
-    return processors.find((processor) => isFunction(processor) && getFunctionName(processor) === name) as LifecycleHook | undefined;
+function findLifecycleHook(
+    processors: Array<ProcessorFunction | undefined>,
+    name: 'before' | 'after',
+): LifecycleHook | undefined {
+    return processors.find((processor) => isFunction(processor) && getFunctionName(processor) === name) as
+        LifecycleHook | undefined;
 }
 
 function needsReferenceManager(processors: Array<ProcessorFunction | undefined>): boolean {

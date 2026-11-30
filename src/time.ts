@@ -28,7 +28,10 @@ export class Timer {
     }
 }
 
-export function isNewerThan(time: number | null | undefined, span: string | number | boolean | null | undefined): boolean {
+export function isNewerThan(
+    time: number | null | undefined,
+    span: string | number | boolean | null | undefined,
+): boolean {
     if (!time || isNaN(time)) {
         return false;
     }

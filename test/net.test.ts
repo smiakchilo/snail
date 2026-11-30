@@ -5,13 +5,23 @@ import { after, test } from 'node:test';
 import { createWorkspace, load } from './helpers.ts';
 
 // A throw-away local HTTP server stands in for AEM: no real environment is contacted
-interface Seen { method: string; url: string; cookie: string | undefined; body: string }
+interface Seen {
+    method: string;
+    url: string;
+    cookie: string | undefined;
+    body: string;
+}
 const seen: Seen[] = [];
 const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
     req.on('end', () => {
-        seen.push({ method: req.method ?? '', url: req.url ?? '', cookie: req.headers.cookie, body: Buffer.concat(chunks).toString('utf8') });
+        seen.push({
+            method: req.method ?? '',
+            url: req.url ?? '',
+            cookie: req.headers.cookie,
+            body: Buffer.concat(chunks).toString('utf8'),
+        });
         if (req.method === 'POST') {
             res.setHeader('Set-Cookie', ['login-token=abc123; Path=/']);
             res.statusCode = 200;
@@ -35,7 +45,10 @@ const { readUserData } = await load<typeof import('../src/user.ts')>('user');
 const net = await load<typeof import('../src/net.ts')>('net');
 
 function script(name: string, settings: Record<string, unknown>): string {
-    return ws.writeScript(name, `export const settings = ${JSON.stringify({ url: baseUrl, maxParallel: 2, storagePath: ws.dir, ...settings })};`);
+    return ws.writeScript(
+        name,
+        `export const settings = ${JSON.stringify({ url: baseUrl, maxParallel: 2, storagePath: ws.dir, ...settings })};`,
+    );
 }
 
 test('KI-16: a password containing ":" is sent intact; session cookie and CRXDE probe work', async () => {

@@ -38,7 +38,7 @@ function toHtml(value: unknown): string {
     if (!value) {
         return '&nbsp;';
     }
-    let result = String(value).replace(/\n/g, '<br>')
+    let result = String(value).replace(/\n/g, '<br>');
     result = processAnchors(result);
     return result;
 }
@@ -68,7 +68,7 @@ function processAnchors(value: string): string {
             }
             let anchor = `<a href="${processAnchorHref(href)}" target="_blank">${processAnchorText(match)}</a>`;
             return addServiceLinks(anchor, href);
-        }
+        },
     );
     if (hasEscapedMarks) {
         result = result.replace(/\[(\/?mark)]/g, '<$1>');
@@ -93,7 +93,8 @@ function processAnchorHref(value: string): string {
     }
     const url = new URL(getUrl() + value);
     if (!isAsset(url.pathname)) {
-        const extension = (url.pathname.includes('jcr:content') || url.pathname.includes('_jcr_content')) ? '.json' : '.html';
+        const extension =
+            url.pathname.includes('jcr:content') || url.pathname.includes('_jcr_content') ? '.json' : '.html';
         url.pathname += extension;
         if (extension === '.html') {
             url.searchParams.set('wcmmode', 'disabled');

@@ -16,7 +16,7 @@ export class CrxWalkingProcessor extends Processor {
             const json = await response.json();
             sanitize(json);
             return json;
-        } catch (e) {
+        } catch {
             throw new Error(`Error parsing ${path}`);
         }
     }
@@ -26,8 +26,9 @@ function sanitize(json: unknown): void {
     if (!isObject(json)) {
         return;
     }
-    const keysToRemove = Object.keys(json)
-        .filter((key) => key.startsWith(':') || ['jcr:mixinTypes', 'jcr:predecessors'].some((prefix) => key === prefix));
+    const keysToRemove = Object.keys(json).filter(
+        (key) => key.startsWith(':') || ['jcr:mixinTypes', 'jcr:predecessors'].some((prefix) => key === prefix),
+    );
     keysToRemove.forEach((key) => delete json[key]);
     Object.values(json).forEach((value) => sanitize(value));
 }

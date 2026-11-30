@@ -4,7 +4,7 @@
  *     import { autorun, log, Node, type Settings } from '../../src/api.ts';
  *
  * The relative path above is for `script/<project>/` files; adjust it for other depths.
- * Everything else under `src/` is internal and may change.
+ * Everything else under `src/` is internal and may change
  */
 
 export { autorun } from './autorun.ts';

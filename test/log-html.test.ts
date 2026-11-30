@@ -26,7 +26,10 @@ test('html report: table, auto-links, footnotes, plain items, notifications', as
     assert.match(html, /<ol>\n<li> first<\/li>/);
     assert.match(html, /<th class="col1">Page</);
     assert.match(html, /<th class="col2">Notes</);
-    assert.match(html, /<td class="col1"><a href="http:\/\/localhost:4502\/content\/site\/en\.html\?wcmmode=disabled" target="_blank">/);
+    assert.match(
+        html,
+        /<td class="col1"><a href="http:\/\/localhost:4502\/content\/site\/en\.html\?wcmmode=disabled" target="_blank">/,
+    );
     assert.match(html, /<note><a href="https:\/\/example\.com\/en" target="_blank">www<\/a><\/note>/);
     assert.match(html, /<note>why<\/note><note-content><h5>why<\/h5>because/);
     assert.match(html, /1\. a/);

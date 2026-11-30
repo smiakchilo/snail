@@ -20,7 +20,9 @@ ws.putContent(host, 'content/test/about', {
 });
 ws.putContent(host, 'content/test/skipped', { 'jcr:primaryType': 'cq:PageContent', 'jcr:title': 'Skip me' });
 
-const scriptUrl = ws.writeScript('fixture.mjs', `
+const scriptUrl = ws.writeScript(
+    'fixture.mjs',
+    `
 import * as log from ${JSON.stringify(srcUrl('log/log'))};
 export const settings = {
     url: 'http://${host}',
@@ -44,12 +46,14 @@ export async function page(src) {
     seen.push(src.getPath());
 }
 export function after() { log.info('visited ' + seen.length); }
-`);
+`,
+);
 
 test('cache scan produces the expected CSV report', async () => {
     const log = await load<typeof import('../src/log/log.ts')>('log/log');
     const { readUserData } = await load<typeof import('../src/user.ts')>('user');
-    const { CacheProcessor } = await load<typeof import('../src/processor/processor-cache.ts')>('processor/processor-cache');
+    const { CacheProcessor } =
+        await load<typeof import('../src/processor/processor-cache.ts')>('processor/processor-cache');
     const user = await readUserData(scriptUrl);
     assert.ok(user);
     assert.equal(user.settings.format, 'csv');
@@ -57,14 +61,26 @@ test('cache scan produces the expected CSV report', async () => {
 
     await new CacheProcessor().process(
         { '/content/test': [] },
-        user['before'], user['asset'], user['page'], user['node'], user['resource'], user['property'], user['after']);
+        user['before'],
+        user['asset'],
+        user['page'],
+        user['node'],
+        user['resource'],
+        user['property'],
+        user['after'],
+    );
     const [file] = await log.finalize();
-    const rows = readFileSync(file as string, 'utf8').split('\n').sort();
+    const rows = readFileSync(file as string, 'utf8')
+        .split('\n')
+        .sort();
 
-    assert.deepEqual(rows, [
-        '/content/test/about,2,,true',
-        '/content/test/home,1,/content/test/about,true',
-        'Page,Teasers,Referenced,Pre',
-        'visited 2',
-    ].sort());
+    assert.deepEqual(
+        rows,
+        [
+            '/content/test/about,2,,true',
+            '/content/test/home,1,/content/test/about,true',
+            'Page,Teasers,Referenced,Pre',
+            'visited 2',
+        ].sort(),
+    );
 });

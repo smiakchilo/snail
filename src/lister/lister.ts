@@ -18,15 +18,19 @@ export class Lister {
         const listing: Listing = {};
 
         for (const path of paths) {
-            const cacheKey = 'cache/' +
+            const cacheKey =
+                'cache/' +
                 new URL(this.settings.url).hostname +
-                '/.lists/' + path.replace(/^[\\/]/, '').replace(/[\\/]+/g, '-') +
+                '/.lists/' +
+                path.replace(/^[\\/]/, '').replace(/[\\/]+/g, '-') +
                 '.json';
 
             if (this.settings.cacheResourceList) {
                 const cachedList = storage.instance().get(cacheKey, this.settings.cacheResourceList);
                 if (Array.isArray(cachedList) && cachedList.length && cachedList.every(isString)) {
-                    log.debug(`Using ${cachedList.length} item(-s) from cached list at ${storage.instance().getName(cacheKey)}`);
+                    log.debug(
+                        `Using ${cachedList.length} item(-s) from cached list at ${storage.instance().getName(cacheKey)}`,
+                    );
                     listing[path] = cachedList;
                     continue;
                 }
@@ -47,12 +51,16 @@ export class Lister {
         return listing;
     }
 
-    /** Lists the paths of all items (pages or assets) under the root */
+    /**
+     * Lists the paths of all items (pages or assets) under the root
+     */
     async prepareList(_path: string): Promise<string[]> {
         throw new Error('Must implement in a subclass');
     }
 
-    /** The root to list: the given path, or the first configured one */
+    /**
+     * The root to list: the given path, or the first configured one
+     */
     protected effectivePath(path: string): string {
         if (path) {
             return path;

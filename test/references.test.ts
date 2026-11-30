@@ -6,7 +6,10 @@ const { Node } = await load<typeof import('../src/processor/node.ts')>('processo
 const rm = await load<typeof import('../src/processor/reference-manager.ts')>('processor/reference-manager');
 
 function page(path: string, content: Record<string, unknown>) {
-    return new Node(path, { 'jcr:primaryType': 'cq:Page', 'jcr:content': { 'jcr:primaryType': 'cq:PageContent', ...content } });
+    return new Node(path, {
+        'jcr:primaryType': 'cq:Page',
+        'jcr:content': { 'jcr:primaryType': 'cq:PageContent', ...content },
+    });
 }
 
 // n1 -> n2 -> n3 -> n4 -> (n1, n5); n5 -> n5; n6 has no links
@@ -27,7 +30,10 @@ const filtered = n4.findReferences((r) => r.getPath() === '/content/n5');
 rm.default().finalize();
 
 test('direct references (maxDepth 0)', async () => {
-    assert.deepEqual((await directRefs).map((r) => r.getPath()), ['/content/n3']);
+    assert.deepEqual(
+        (await directRefs).map((r) => r.getPath()),
+        ['/content/n3'],
+    );
 });
 
 test('referrers are found transitively with the default depth', async () => {

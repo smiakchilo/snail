@@ -3,7 +3,11 @@ import type { NodeModel, ReferenceOptions } from '../types.ts';
 import { isString } from '../utils.ts';
 
 type ReferenceMethod = 'listReferences' | 'listReferrers';
-type ReferenceCallback = [resolve: (refs: Generator<Node, void>) => void, method: ReferenceMethod, options: ReferenceOptions];
+type ReferenceCallback = [
+    resolve: (refs: Generator<Node, void>) => void,
+    method: ReferenceMethod,
+    options: ReferenceOptions,
+];
 
 let referenceManager: ReferenceManager | undefined;
 
@@ -22,7 +26,8 @@ class ReferenceManager {
         path: string,
         callback: ReferenceCallback[0],
         methodName: ReferenceMethod,
-        options: ReferenceOptions): void {
+        options: ReferenceOptions,
+    ): void {
         this.callbacks[path] = [callback, methodName, options];
     }
 
@@ -85,18 +90,19 @@ class ReferencedNode {
         return this.node.value;
     }
 
-    * listReferences(storage: Record<string, ReferencedNode>, options: ReferenceOptions): Generator<Node, void> {
-        yield * this.listRefs(storage, 'downstream', options);
+    *listReferences(storage: Record<string, ReferencedNode>, options: ReferenceOptions): Generator<Node, void> {
+        yield* this.listRefs(storage, 'downstream', options);
     }
 
-    * listReferrers(storage: Record<string, ReferencedNode>, options: ReferenceOptions): Generator<Node, void> {
-        yield * this.listRefs(storage, 'upstream', options);
+    *listReferrers(storage: Record<string, ReferencedNode>, options: ReferenceOptions): Generator<Node, void> {
+        yield* this.listRefs(storage, 'upstream', options);
     }
 
-    private * listRefs(
+    private *listRefs(
         storage: Record<string, ReferencedNode>,
         collectionName: 'downstream' | 'upstream',
-        options: ReferenceOptions): Generator<Node, void> {
+        options: ReferenceOptions,
+    ): Generator<Node, void> {
         if (Object.keys(this[collectionName]).length === 0) {
             return;
         }
@@ -115,7 +121,11 @@ class ReferencedNode {
                 continue;
             }
             if (!options.filter || options.filter(refNode.node)) {
-                const newDerivedNode = new (refNode.node.constructor as NodeModel)(refNode.path, refNode.value, refNode.host);
+                const newDerivedNode = new (refNode.node.constructor as NodeModel)(
+                    refNode.path,
+                    refNode.value,
+                    refNode.host,
+                );
                 newDerivedNode.obtainedVia = Array.isArray(ref.via) ? ref.via : [ref.via];
                 yield newDerivedNode;
                 yieldedCount++;
@@ -145,17 +155,11 @@ class Reference {
     }
 
     extendFrom(otherPath: string, otherVia: ViaEntry): Reference {
-        return new Reference(
-            otherPath,
-            mergeViaEntries(otherVia, this.path, this.via)
-        );
+        return new Reference(otherPath, mergeViaEntries(otherVia, this.path, this.via));
     }
 
     extendTo(otherPath: string, otherVia: ViaEntry): Reference {
-        return new Reference(
-            otherPath,
-             mergeViaEntries(this.via, this.path, otherVia)
-        );
+        return new Reference(otherPath, mergeViaEntries(this.via, this.path, otherVia));
     }
 
     get depth(): number {
@@ -180,9 +184,10 @@ function extractReferences(node: Node): Array<[string, ViaEntry]> {
     const refs: Array<[string, ViaEntry]> = [];
     node.visit(function property(prop: Node) {
         const regexp = /(?<!\w)\/content(?:\/(?:\w+:)?[-\w%]+)*/gi;
-        let matches;
-        while ((matches = regexp.exec(String(prop.getValue()))) !== null) {
-            refs.push([ matches[0], new ViaEntry(node.path, prop.path.substring(node.path.length + 1)) ]);
+        let matches = regexp.exec(String(prop.getValue()));
+        while (matches !== null) {
+            refs.push([matches[0], new ViaEntry(node.path, prop.path.substring(node.path.length + 1))]);
+            matches = regexp.exec(String(prop.getValue()));
         }
     });
     return refs;

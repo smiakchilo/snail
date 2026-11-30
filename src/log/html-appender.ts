@@ -145,7 +145,9 @@ class HeaderAppender {
         if (this.#isWritten) {
             return;
         }
-        this.writer.write(this.header.replace(/<title>[^<]*<\/title>/, `<title>${this.title || 'Scan Results'}</title>`));
+        this.writer.write(
+            this.header.replace(/<title>[^<]*<\/title>/, `<title>${this.title || 'Scan Results'}</title>`),
+        );
         if (this.title) {
             this.writer.write(`<h1>${this.title}</h1>`);
         }
@@ -185,7 +187,7 @@ class PlainAppender {
             this.pendingList = neededList;
         } else if (!neededList && this.pendingList) {
             this.writer.write(`</${this.pendingList}>`);
-            this.pendingList = null
+            this.pendingList = null;
         }
         this.writer.write('\n' + value);
     }
@@ -327,9 +329,7 @@ class TableAppender {
                     this.writer.write('<td></td>');
                 }
                 row.forEach((cell) => {
-                    const cellContent = Array.isArray(cell.content) ?
-                        cell.content[i] :
-                        (i === 0 ? cell.content : null);
+                    const cellContent = Array.isArray(cell.content) ? cell.content[i] : i === 0 ? cell.content : null;
                     const isLastSubCell = Array.isArray(cell.content) ? i === cell.content.length - 1 : i === 0;
                     if (cellContent && isLastSubCell && cell.rowspan) {
                         this.writer.write(`<td rowspan="${cell.rowspan}" class="col${cell.col}">${cellContent}</td>`);
@@ -359,14 +359,17 @@ class TableAppender {
         this.header += `<table id="${this.tableId}">`;
         this.header += '<tr><th class="ord">#</th>';
         let index = 1;
-        this.columns.forEach((c) => this.header += `<th class="col${index++}">${c}<div class="toolbar"><tool cmd="copy" title="Copy column"></tool><tool cmd="copy-unique" title="Copy unique values from the column"></tool></div></th>`);
+        this.columns.forEach(
+            (c) =>
+                (this.header += `<th class="col${index++}">${c}<div class="toolbar"><tool cmd="copy" title="Copy column"></tool><tool cmd="copy-unique" title="Copy unique values from the column"></tool></div></th>`),
+        );
         this.header += '</tr>';
     }
 
     private static ensureEqualHeight(row: Cell[]): number {
         const maxHeight = row
-            .map((cell) => Array.isArray(cell.content) ? cell.content.length : 1)
-            .reduce((a, b) => b > a ? b : a, 1);
+            .map((cell) => (Array.isArray(cell.content) ? cell.content.length : 1))
+            .reduce((a, b) => (b > a ? b : a), 1);
         if (maxHeight === 1) {
             return maxHeight;
         }
@@ -391,4 +394,3 @@ class ErrorAppender {
         return this.content.length > 0;
     }
 }
-

@@ -16,7 +16,9 @@ const COOKIE_PREFIX = 'login-token=';
 const SIGN_IN_ATTEMPTS = 2;
 
 let cookie: string | null = null;
-/** True when the cookie came from the browser sign-in, so a rejected session can be renewed the same way */
+/**
+ * True when the cookie came from the browser sign-in, so a rejected session can be renewed the same way
+ */
 let ssoSession = false;
 let renewal: Promise<boolean> | undefined;
 let onFatal: (message: string) => never = (message) => {
@@ -26,7 +28,9 @@ let onFatal: (message: string) => never = (message) => {
 
 // process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 
-/** Replaces the handler of unrecoverable authentication failures during a run (the default exits the process) */
+/**
+ * Replaces the handler of unrecoverable authentication failures during a run (the default exits the process)
+ */
 export function setFatalHandler(handler: (message: string) => never): void {
     onFatal = handler;
 }
@@ -55,11 +59,13 @@ export async function init(): Promise<Capabilities> {
         }
         cookie = tokenCookie;
     } else if (sso.isSsoHost(settings.url)) {
-        if (!await signInWithBrowser(settings)) {
+        if (!(await signInWithBrowser(settings))) {
             return capabilities;
         }
     } else {
-        log.error('Failed to authenticate: "auth" is not set in the settings, and single sign-on is available only for Adobe-hosted AEM');
+        log.error(
+            'Failed to authenticate: "auth" is not set in the settings, and single sign-on is available only for Adobe-hosted AEM',
+        );
         return capabilities;
     }
     capabilities.authenticated = true;
@@ -92,8 +98,10 @@ export async function fetch(url: string): Promise<Response | undefined> {
         return response;
     }
     await response.body?.cancel();
-    if (!await renewSession(usedCookie)) {
-        return onFatal('The session expired and signing in again failed. Stopping the run: nothing can be scanned without access');
+    if (!(await renewSession(usedCookie))) {
+        return onFatal(
+            'The session expired and signing in again failed. Stopping the run: nothing can be scanned without access',
+        );
     }
     const retry = await rawFetch(url, cookie);
     if (retry && isRejected(retry)) {
@@ -102,9 +110,11 @@ export async function fetch(url: string): Promise<Response | undefined> {
     return retry;
 }
 
-let sharedProxyAgent: { uri: string, agent: ProxyAgent } | undefined;
+let sharedProxyAgent: { uri: string; agent: ProxyAgent } | undefined;
 
-/** One agent per run, so that connections to the proxy are pooled and reused instead of opened per request */
+/**
+ * One agent per run, so that connections to the proxy are pooled and reused instead of opened per request
+ */
 function proxyAgent(uri: string): ProxyAgent {
     if (sharedProxyAgent?.uri !== uri) {
         sharedProxyAgent = { uri, agent: new ProxyAgent({ uri }) };
@@ -116,24 +126,27 @@ function rawFetch(url: string, sessionCookie: string | null): Promise<Response |
     const settings = activeSettings();
     const requestArgs: NonNullable<Parameters<typeof undiciFetch>[1]> = {
         method: 'GET',
-        headers: sessionCookie ? { 'Cookie': sessionCookie } : {},
+        headers: sessionCookie ? { Cookie: sessionCookie } : {},
     };
     if (settings.proxy) {
         requestArgs.dispatcher = proxyAgent(settings.proxy);
     }
-    return undiciFetch(url, requestArgs)
-        .catch((e: unknown): undefined => {
-            log.error(`Error connecting to ${url}: ${errorMessage(e)}`);
-            return undefined;
-        });
+    return undiciFetch(url, requestArgs).catch((e: unknown): undefined => {
+        log.error(`Error connecting to ${url}: ${errorMessage(e)}`);
+        return undefined;
+    });
 }
 
-/** Adobe answers API requests without a valid session with 401 (a page request is redirected to the login page) */
+/**
+ * Adobe answers API requests without a valid session with 401 (a page request is redirected to the login page)
+ */
 function isRejected(response: Response): boolean {
     return response.status === 401 || (response.redirected && /\/login\.html/.test(response.url));
 }
 
-/** Blocking GET with the session cookie. Does not honour `settings.proxy` (KI-13) */
+/**
+ * Blocking GET with the session cookie. Does not honour `settings.proxy` (KI-13)
+ */
 export function fetchSync(url: string): ReturnType<typeof syncFetch> | null {
     try {
         return syncFetch(url, { method: 'GET', headers: requestHeaders() });
@@ -154,7 +167,7 @@ export function getResourceUrl(path: string): string {
 }
 
 function requestHeaders(): Record<string, string> {
-    return cookie ? { 'Cookie': cookie } : {};
+    return cookie ? { Cookie: cookie } : {};
 }
 
 /* ----------------------
@@ -176,7 +189,12 @@ function sessionKey(settings: Settings): string {
 
 function readSavedSession(settings: Settings): SavedSession | undefined {
     const saved = storage.instance().get(sessionKey(settings));
-    if (isObject(saved) && isString(saved['cookie']) && saved['cookie'].startsWith(COOKIE_PREFIX) && typeof saved['obtainedAt'] === 'number') {
+    if (
+        isObject(saved) &&
+        isString(saved['cookie']) &&
+        saved['cookie'].startsWith(COOKIE_PREFIX) &&
+        typeof saved['obtainedAt'] === 'number'
+    ) {
         return { cookie: saved['cookie'], obtainedAt: saved['obtainedAt'] };
     }
     return undefined;
@@ -193,7 +211,9 @@ function saveSession(settings: Settings, sessionCookie: string): void {
     }
 }
 
-/** Uses the saved session while the server accepts it, otherwise asks the user to sign in in a browser window */
+/**
+ * Uses the saved session while the server accepts it, otherwise asks the user to sign in in a browser window
+ */
 async function signInWithBrowser(settings: Settings): Promise<boolean> {
     const rejected: string[] = [];
     const saved = readSavedSession(settings);
@@ -245,7 +265,9 @@ async function acquireSession(settings: Settings, rejected: string[]): Promise<b
     return false;
 }
 
-/** Re-runs the sign-in unless another request has already replaced the rejected cookie. Shared by concurrent callers */
+/**
+ * Re-runs the sign-in unless another request has already replaced the rejected cookie. Shared by concurrent callers
+ */
 function renewSession(rejectedCookie: string | null): Promise<boolean> {
     if (cookie !== rejectedCookie) {
         return Promise.resolve(true);
@@ -259,7 +281,9 @@ function renewSession(rejectedCookie: string | null): Promise<boolean> {
     return renewal;
 }
 
-/** Whether the current cookie is accepted. Only a 401 (or a redirect to the login page) means "rejected" */
+/**
+ * Whether the current cookie is accepted. Only a 401 (or a redirect to the login page) means "rejected"
+ */
 async function probeSession(settings: Settings): Promise<'valid' | 'rejected' | 'unreachable'> {
     const response = await rawFetch(`${settings.url.replace(/\/+$/, '')}/content.1.json`, cookie);
     if (!response) {

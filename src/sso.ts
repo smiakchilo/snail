@@ -9,7 +9,7 @@ import { errorMessage, isObject, isString } from './utils.ts';
  * Single sign-on for Adobe-hosted AEM (Cloud Service). The AEM login redirects through Adobe IMS with a fixed
  * `redirect_uri` on the AEM host, so a CLI cannot receive the callback itself. Instead, a real browser is launched,
  * the user signs in there, and the resulting `login-token` session cookie (HttpOnly, so invisible to page scripts)
- * is read through the browser's DevTools protocol. This module is the only place that knows about it.
+ * is read through the browser's DevTools protocol. This module is the only place that knows about it
  */
 
 const COOKIE_NAME = 'login-token';
@@ -18,13 +18,25 @@ const POLL_INTERVAL_MS = 1000;
 const STARTUP_TIMEOUT_MS = 20 * 1000;
 
 export interface SessionRequest {
-    /** AEM base URL */
+    /**
+     * AEM base URL
+     */
     url: string;
+    /**
+     * Optional proxy for the sign-in browser; if not set, the system proxy is used (or none)
+     */
     proxy?: string | undefined;
-    /** Browser profile directory; keeping it between runs lets Adobe remember the account */
+    /**
+     * Browser profile directory; keeping it between runs lets Adobe remember the account
+     */
     profileDir: string;
-    /** `login-token` values that must not be returned again (they were rejected by the server) */
+    /**
+     * `login-token` values that must not be returned again (they were rejected by the server)
+     */
     ignoreValues?: string[] | undefined;
+    /**
+     * Timeout for the sign-in to complete, in milliseconds. Defaults to 5 minutes
+     */
     timeoutMs?: number | undefined;
 }
 
@@ -34,7 +46,9 @@ export interface CdpCookie {
     domain: string;
 }
 
-/** Replaceable by tests: the real implementations open a browser */
+/**
+ * Replaceable by tests: the real implementations open a browser
+ */
 export const sso: {
     isSsoHost(url: string): boolean;
     acquire(request: SessionRequest): Promise<string>;
@@ -51,12 +65,17 @@ export function isSsoHost(url: string): boolean {
     }
 }
 
-/** Picks the `login-token` cookie that applies to the host, skipping rejected values */
+/**
+ * Picks the `login-token` cookie that applies to the host, skipping rejected values
+ */
 export function pickLoginToken(cookies: CdpCookie[], host: string, ignoreValues: string[] = []): string | undefined {
-    return cookies.find((cookie) => cookie.name === COOKIE_NAME
-        && cookieAppliesTo(cookie.domain, host)
-        && cookie.value
-        && !ignoreValues.includes(cookie.value))?.value;
+    return cookies.find(
+        (cookie) =>
+            cookie.name === COOKIE_NAME &&
+            cookieAppliesTo(cookie.domain, host) &&
+            cookie.value &&
+            !ignoreValues.includes(cookie.value),
+    )?.value;
 }
 
 function cookieAppliesTo(domain: string, host: string): boolean {
@@ -65,7 +84,9 @@ function cookieAppliesTo(domain: string, host: string): boolean {
     return lowerHost === bare || lowerHost.endsWith('.' + bare);
 }
 
-/** First existing browser: `SNAIL_BROWSER`, then Chrome/Edge in their usual locations */
+/**
+ * First existing browser: `SNAIL_BROWSER`, then Chrome/Edge in their usual locations
+ */
 export function findBrowser(
     platform: NodeJS.Platform = process.platform,
     env: NodeJS.ProcessEnv = process.env,
@@ -81,13 +102,15 @@ export function findBrowser(
             if (base) {
                 candidates.push(
                     path.win32.join(base, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-                    path.win32.join(base, 'Microsoft', 'Edge', 'Application', 'msedge.exe'));
+                    path.win32.join(base, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+                );
             }
         }
     } else if (platform === 'darwin') {
         candidates.push(
             '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-            '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge');
+            '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+        );
     } else {
         const names = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge'];
         for (const dir of (env['PATH'] ?? '').split(':').filter(Boolean)) {
@@ -97,11 +120,15 @@ export function findBrowser(
     return candidates.find(exists);
 }
 
-/** Opens a browser on the AEM host, waits for the user to sign in and resolves to the `login-token` value */
+/**
+ * Opens a browser on the AEM host, waits for the user to sign in and resolves to the `login-token` value
+ */
 export async function acquireLoginToken(request: SessionRequest): Promise<string> {
     const browser = findBrowser();
     if (!browser) {
-        throw new Error('No Chrome or Edge found for the sign-in window. Install one or set SNAIL_BROWSER to its executable');
+        throw new Error(
+            'No Chrome or Edge found for the sign-in window. Install one or set SNAIL_BROWSER to its executable',
+        );
     }
     const host = new URL(request.url).hostname;
     fs.mkdirSync(request.profileDir, { recursive: true });
@@ -122,8 +149,13 @@ export async function acquireLoginToken(request: SessionRequest): Promise<string
     const child = spawn(browser, args, { stdio: 'ignore' });
     const exited = new Promise<never>((_, reject) => {
         child.once('error', (e) => reject(new Error(`Could not start the browser: ${errorMessage(e)}`)));
-        child.once('exit', () => reject(new Error(
-            'The sign-in window was closed before the sign-in finished (if another Snail sign-in window is open, close it)')));
+        child.once('exit', () =>
+            reject(
+                new Error(
+                    'The sign-in window was closed before the sign-in finished (if another Snail sign-in window is open, close it)',
+                ),
+            ),
+        );
     });
     exited.catch(() => undefined);
 
@@ -152,8 +184,10 @@ function parseCookies(result: unknown): CdpCookie[] {
     if (!isObject(result) || !Array.isArray(result['cookies'])) {
         return [];
     }
-    return result['cookies'].filter((c: unknown): c is CdpCookie =>
-        isObject(c) && isString(c['name']) && isString(c['value']) && isString(c['domain']));
+    return result['cookies'].filter(
+        (c: unknown): c is CdpCookie =>
+            isObject(c) && isString(c['name']) && isString(c['value']) && isString(c['domain']),
+    );
 }
 
 async function waitForEndpoint(portFile: string, timeoutMs: number): Promise<string> {
@@ -189,7 +223,9 @@ async function closeBrowser(child: ChildProcess, cdp: Cdp | undefined): Promise<
     }
 }
 
-/** Minimal Chrome DevTools protocol client over the global WebSocket */
+/**
+ * Minimal Chrome DevTools protocol client over the global WebSocket
+ */
 class Cdp {
     private nextId = 0;
     private readonly pending = new Map<number, (message: unknown) => void>();

@@ -28,7 +28,13 @@ export class CsvAppender extends FileAppender {
             return;
         }
         const label = args.length > 1 ? toCaption(String(first)) : '';
-        let content = args.length > 1 ? args.slice(1).map((a) => String(a)).join(',') : String(first);
+        let content =
+            args.length > 1
+                ? args
+                      .slice(1)
+                      .map((a) => String(a))
+                      .join(',')
+                : String(first);
         if (content.includes(',')) {
             content = `"${content}"`;
         }

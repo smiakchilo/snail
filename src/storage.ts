@@ -14,7 +14,9 @@ class Storage {
         this.dir = activeSettings().storagePath || path.join(os.homedir(), '.snail');
     }
 
-    /** Returns the parsed JSON, or the raw text if it is not JSON, or `null` if absent/outdated */
+    /**
+     * Returns the parsed JSON, or the raw text if it is not JSON, or `null` if absent/outdated
+     */
     get(key: string, span?: Span | false): unknown {
         const fileName = this.getName(key);
         if (!fs.existsSync(fileName)) {
@@ -44,7 +46,7 @@ class Storage {
         }
         try {
             return JSON.parse(content);
-        } catch (e) {
+        } catch {
             return content;
         }
     }
@@ -79,7 +81,7 @@ class Storage {
             try {
                 fs.rmSync(parentName);
                 parentName = path.dirname(parentName);
-            } catch (e) {
+            } catch {
                 // The directory is not empty
                 return;
             }
@@ -103,7 +105,7 @@ class Storage {
             try {
                 await fs.promises.rm(parentName);
                 parentName = path.dirname(parentName);
-            } catch (e) {
+            } catch {
                 // The directory is not empty
                 return;
             }
@@ -188,7 +190,5 @@ function getTimestamp(fileName: string, rootDir: string): number | null {
 }
 
 function escape(value: string): string {
-    return (value || '_')
-        .replace(/[\\/]+/g, '/')
-        .replace(/[^A-Za-z0-9-_./]+/g, '-');
+    return (value || '_').replace(/[\\/]+/g, '/').replace(/[^A-Za-z0-9-_./]+/g, '-');
 }

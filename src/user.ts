@@ -7,7 +7,9 @@ import { currentDirectory, errorMessage, isObject } from './utils.ts';
 
 const SCRIPT_EXTENSIONS = ['.ts', '.js', '.mts', '.mjs'];
 
-/** The loaded user script (module namespace). Every other module reads the settings from here */
+/**
+ * The loaded user script (module namespace). Every other module reads the settings from here
+ */
 export let active: UserScript | null = null;
 
 export function activeScript(): UserScript {
@@ -21,18 +23,16 @@ export function activeSettings(): Settings {
     return activeScript().settings;
 }
 
-export type ScriptResolution =
-    | { found: true; path: string }
-    | { found: false; reason: string };
+export type ScriptResolution = { found: true; path: string } | { found: false; reason: string };
 
 /**
  * Finds a script file for a name such as `hpe/pages` (`.ts`, `.js`, `.mts`, `.mjs` are tried in this order)
- * or a name that already has one of these extensions. Several matches are reported as ambiguous.
+ * or a name that already has one of these extensions. Several matches are reported as ambiguous
  */
 export function resolveScript(basePath: string): ScriptResolution {
-    const candidates = SCRIPT_EXTENSIONS.some((ext) => basePath.endsWith(ext)) ?
-        [basePath] :
-        SCRIPT_EXTENSIONS.map((ext) => basePath + ext);
+    const candidates = SCRIPT_EXTENSIONS.some((ext) => basePath.endsWith(ext))
+        ? [basePath]
+        : SCRIPT_EXTENSIONS.map((ext) => basePath + ext);
     const existing = candidates.filter((candidate) => fs.existsSync(candidate));
     if (existing.length === 0) {
         return { found: false, reason: 'not found' };
@@ -64,7 +64,8 @@ export async function readUserData(script?: string): Promise<UserScript | undefi
         }
     }
 
-    const scriptNames = fs.readdirSync(scriptDir)
+    const scriptNames = fs
+        .readdirSync(scriptDir)
         .filter((f) => SCRIPT_EXTENSIONS.some((ext) => f.endsWith(ext)) && !f.endsWith('.d.ts') && !f.startsWith('_'))
         .filter((f) => fs.statSync(path.join(scriptDir, f)).isFile());
 
@@ -72,7 +73,9 @@ export async function readUserData(script?: string): Promise<UserScript | undefi
         log.error(`No scripts found in ${scriptDir}!`);
         return;
     } else if (scriptNames.length > 1) {
-        log.error(`There are multiple active scripts in ${scriptDir}. Deactivate extra scripts by prepending "_" to the name.`);
+        log.error(
+            `There are multiple active scripts in ${scriptDir}. Deactivate extra scripts by prepending "_" to the name.`,
+        );
         return;
     }
 

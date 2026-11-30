@@ -23,7 +23,7 @@ const ANSI_COLORS = {
     yellow: '\x1b[33m',
     'bg-yellow': '\x1b[43m',
     white: '\x1b[37m',
-    'bg-white': '\x1b[47m'
+    'bg-white': '\x1b[47m',
 } as const;
 const ANSI_RESET = '\x1b[0m';
 
@@ -101,9 +101,15 @@ export class ConsoleAppender {
         }
         if (options && (options.time || options.rate || options.overall)) {
             let timeAndRate = '';
-            options.time && (timeAndRate += options.time);
-            options.rate && (timeAndRate += `${timeAndRate.length ? ' | ' : ''}${options.rate}`);
-            options.overall && (timeAndRate += `${timeAndRate.length ? ' | ' : ''}...${options.overall}`);
+            if (options.time) {
+                timeAndRate += options.time;
+            }
+            if (options.rate) {
+                timeAndRate += `${timeAndRate.length ? ' | ' : ''}${options.rate}`;
+            }
+            if (options.overall) {
+                timeAndRate += `${timeAndRate.length ? ' | ' : ''}...${options.overall}`;
+            }
             if (prefix) {
                 prefix = `${prefix} (${timeAndRate})`;
             } else {
@@ -158,8 +164,8 @@ function parseStyle(value: string): string {
     value
         .split(';')
         .filter(Boolean)
-        .filter(style => style.includes(':'))
-        .forEach(style => {
+        .filter((style) => style.includes(':'))
+        .forEach((style) => {
             const parts = style.split(':');
             styles[(parts[0] as string).trim()] = (parts[1] as string).trim();
         });
@@ -171,7 +177,7 @@ function parseStyle(value: string): string {
     }
     const backgroundColor = styles['background-color'] || styles.background;
     if (backgroundColor) {
-        result += (ANSI_COLORS[('bg-' + backgroundColor) as keyof typeof ANSI_COLORS] || '');
+        result += ANSI_COLORS[('bg-' + backgroundColor) as keyof typeof ANSI_COLORS] || '';
     }
     const fontWeight = styles['font-weight'];
     if (fontWeight === 'bold') {
@@ -190,7 +196,7 @@ function parseTaggedMessage(value: string): { style: string; text: string } {
 
 function throttle<A extends unknown[]>(fn: (...args: A) => void, delay: number): (...args: A) => void {
     let lastCall = 0;
-    return function(...args: A): void {
+    return function (...args: A): void {
         const now = Date.now();
         if (now - lastCall >= delay) {
             lastCall = now;

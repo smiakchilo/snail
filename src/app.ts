@@ -14,7 +14,7 @@ import type { Processor } from './processor/processor.ts';
 import * as storage from './storage.ts';
 import type { Capabilities, Listing } from './types.ts';
 import { readUserData } from './user.ts';
-import { isString } from './utils.ts';
+import { errorMessage, isString } from './utils.ts';
 
 (async function app(script?: string): Promise<void> {
     const userData = await readUserData(script || process.argv[2]);
@@ -27,24 +27,22 @@ import { isString } from './utils.ts';
     }
 
     const pkg = createRequire(import.meta.url)('../package.json') as { description: string; version: string };
-    log.debug(
-        `<span style="background:green">${' '.repeat(4)}</span>`,
-        `${pkg.description} v.${pkg.version}`);
+    log.debug(`<span style="background:green">${' '.repeat(4)}</span>`, `${pkg.description} v.${pkg.version}`);
     log.debug(
         '<span style="background:green;color:black;font-weight:bold"> @ï </span>',
-        'Content directory is ' + storage.instance().dir);
+        'Content directory is ' + storage.instance().dir,
+    );
     log.debug(
         `<span style="background:green">${' '.repeat(4)}</span>`,
-        'Log directory is ' + path.join(os.tmpdir(), 'snail') + '\n');
+        'Log directory is ' + path.join(os.tmpdir(), 'snail') + '\n',
+    );
 
     const scanPath = userData.settings.path;
     const offline = isString(scanPath) && scanPath.startsWith('cache:');
 
     let capabilities: Capabilities = { authenticated: false };
     if (!offline) {
-        capabilities = await log.withSpinner(
-            async () => net.init(),
-            'Authenticating at ' + userData.settings.url);
+        capabilities = await log.withSpinner(async () => net.init(), 'Authenticating at ' + userData.settings.url);
         if (!capabilities.authenticated) {
             // Scanning without access would only cache empty lists and error stubs
             log.error('Authentication failed. Exiting');
@@ -53,26 +51,31 @@ import { isString } from './utils.ts';
         log.debug(`Authenticated at ${userData.settings.url} (crx: ${capabilities.crxde ? 'yes' : 'no'})`);
     }
 
-    let contentProcessor: Processor = userData.settings.sourcing !== 'walk' && capabilities.crxde ?
-        new CrxWalkingProcessor() :
-        new WalkingProcessor();
+    let contentProcessor: Processor =
+        userData.settings.sourcing !== 'walk' && capabilities.crxde
+            ? new CrxWalkingProcessor()
+            : new WalkingProcessor();
 
     let listing: Listing;
     if (isString(scanPath) && offline) {
         contentProcessor = new CacheProcessor();
         listing = { [scanPath.replace(/^cache:/, '')]: [] };
     } else {
-        const contentLister: Lister = userData.settings.sourcing !== 'walk' && capabilities.crxde ?
-            new CrxLister() :
-            new WalkingLister();
+        const contentLister: Lister =
+            userData.settings.sourcing !== 'walk' && capabilities.crxde ? new CrxLister() : new WalkingLister();
         listing = await contentLister.getListing(capabilities.authenticated);
     }
 
     await contentProcessor.process(
         listing,
         userData.before,
-        userData.asset, userData.page, userData.node, userData.resource, userData.property,
-        userData.after);
+        userData.asset,
+        userData.page,
+        userData.node,
+        userData.resource,
+        userData.property,
+        userData.after,
+    );
 
     const logPath = await log.finalize();
     log.debug(`\nLog saved to ${logPath.join(', ')}`);
@@ -80,4 +83,7 @@ import { isString } from './utils.ts';
     await open(logPath[0] as string);
     await new Promise((resolve) => setTimeout(resolve, 2000));
     process.exit(0);
-})();
+})().catch((error: unknown) => {
+    console.error(`Fatal error: ${errorMessage(error)}`);
+    process.exitCode = 1;
+});

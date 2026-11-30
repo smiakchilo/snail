@@ -54,12 +54,18 @@ test('findNodes searches below jcr:content in document order', () => {
 test('findProperties yields one node per multi-value element', () => {
     const page = samplePage();
     const tags = page.findProperties((p) => p.getName().startsWith('tags'));
-    assert.deepEqual(tags.map((p) => p.getPath()), [
-        '/content/p/jcr:content/root@tags[0]',
-        '/content/p/jcr:content/root@tags[1]',
-    ]);
-    assert.deepEqual(tags.map((p) => p.getName()), ['tags[0]', 'tags[1]']);
-    assert.deepEqual(tags.map((p) => p.getValue()), ['one', 'two']);
+    assert.deepEqual(
+        tags.map((p) => p.getPath()),
+        ['/content/p/jcr:content/root@tags[0]', '/content/p/jcr:content/root@tags[1]'],
+    );
+    assert.deepEqual(
+        tags.map((p) => p.getName()),
+        ['tags[0]', 'tags[1]'],
+    );
+    assert.deepEqual(
+        tags.map((p) => p.getValue()),
+        ['one', 'two'],
+    );
 });
 
 test('findNode/findProperty return the first match or undefined', () => {
@@ -67,7 +73,10 @@ test('findNode/findProperty return the first match or undefined', () => {
     const node = page.findNode((n) => n.getResourceType() === 'x/b');
     assert.ok(node && !Array.isArray(node));
     assert.equal(node.getPath(), '/content/p/jcr:content/root/child');
-    assert.equal(page.findNode((n) => n.getResourceType() === 'nope'), undefined);
+    assert.equal(
+        page.findNode((n) => n.getResourceType() === 'nope'),
+        undefined,
+    );
 });
 
 test('containsText works for strings, regexps and properties', () => {
@@ -100,7 +109,8 @@ test('getChildren and getChild (single segment)', () => {
     assert.equal(root.getPath(), '/content/p/root');
     assert.deepEqual(
         root.getChildren().map((c) => c.getPath()),
-        ['/content/p/root/child']);
+        ['/content/p/root/child'],
+    );
     assert.equal(page.getChild('absent'), null);
 });
 
@@ -116,9 +126,16 @@ test('visit dispatches by function name: page, then node, then children', () => 
     const page = samplePage();
     const calls: string[] = [];
     page.visit(
-        function page() { calls.push('page'); },
-        function node(n) { calls.push('node:' + n.getPath()); },
-        function property(p) { calls.push('prop:' + p.getName()); });
+        function page() {
+            calls.push('page');
+        },
+        function node(n) {
+            calls.push('node:' + n.getPath());
+        },
+        function property(p) {
+            calls.push('prop:' + p.getName());
+        },
+    );
     assert.deepEqual(calls.slice(0, 3), ['page', 'node:/content/p', 'prop:jcr:primaryType']);
     assert.ok(calls.includes('node:/content/p/jcr:content/root/child'));
     assert.ok(calls.includes('prop:tags[1]'));
@@ -128,8 +145,13 @@ test('a result other than undefined stops the descent', () => {
     const page = samplePage();
     const calls: string[] = [];
     const result = page.visit(
-        function page() { return 'stop'; },
-        function node(n) { calls.push(n.getPath()); });
+        function page() {
+            return 'stop';
+        },
+        function node(n) {
+            calls.push(n.getPath());
+        },
+    );
     assert.equal(result, 'stop');
     assert.deepEqual(calls, []);
 });
@@ -142,7 +164,10 @@ test('nested pages inside jcr:content are not traversed', () => {
             inner: { 'jcr:primaryType': 'cq:Page', secret: 'x' },
         },
     });
-    assert.equal(outer.findProperty((p) => p.getName() === 'secret'), undefined);
+    assert.equal(
+        outer.findProperty((p) => p.getName() === 'secret'),
+        undefined,
+    );
 });
 
 test('guessType', () => {

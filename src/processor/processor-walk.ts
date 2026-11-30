@@ -26,7 +26,7 @@ export class WalkingProcessor extends Processor {
 
         try {
             return JSON.parse(text);
-        } catch (e) {
+        } catch {
             throw new Error(`Error parsing ${path}: Unexpected response text: ${truncate(text, 300)}`);
         }
     }
@@ -36,7 +36,7 @@ function selectRedirectOption(text: string): string | null {
     let parsed: unknown;
     try {
         parsed = JSON.parse(text);
-    } catch (e) {
+    } catch {
         return null;
     }
     if (!Array.isArray(parsed)) {

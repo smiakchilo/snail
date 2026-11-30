@@ -32,10 +32,15 @@ const { readUserData } = await load<typeof import('../src/user.ts')>('user');
 const net = await load<typeof import('../src/net.ts')>('net');
 const ssoModule = await load<typeof import('../src/sso.ts')>('sso');
 
-interface Call { ignoreValues: string[]; profileDir: string }
+interface Call {
+    ignoreValues: string[];
+    profileDir: string;
+}
 let calls: Call[] = [];
 let issued = 0;
-/** The next tokens the fake browser sign-in hands out; the default is a fresh accepted token */
+/**
+ * The next tokens the fake browser sign-in hands out; the default is a fresh accepted token
+ */
 let script: Array<() => string> = [];
 
 ssoModule.sso.isSsoHost = () => true;
@@ -68,8 +73,10 @@ beforeEach(() => {
 });
 
 async function start(settings: Record<string, unknown> = {}): Promise<ReturnType<typeof net.init>> {
-    const file = ws.writeScript(`sso-${Math.random().toString(36).slice(2)}.mjs`,
-        `export const settings = ${JSON.stringify({ url: baseUrl, maxParallel: 2, storagePath: ws.dir, path: '/content/a', ...settings })};`);
+    const file = ws.writeScript(
+        `sso-${Math.random().toString(36).slice(2)}.mjs`,
+        `export const settings = ${JSON.stringify({ url: baseUrl, maxParallel: 2, storagePath: ws.dir, path: '/content/a', ...settings })};`,
+    );
     await readUserData(file);
     return net.init();
 }
@@ -122,7 +129,10 @@ test('SSO: a session that is rejected again after the renewal stops the run', as
     script = [() => 'stale1', () => 'stale2'];
     await assert.rejects(net.fetch(`${baseUrl}/crx/de/index.jsp`), /session expired/);
     assert.equal(fatal.length, 1);
-    assert.deepEqual(calls.map((c) => c.ignoreValues), [['sso1'], ['sso1', 'stale1']]);
+    assert.deepEqual(
+        calls.map((c) => c.ignoreValues),
+        [['sso1'], ['sso1', 'stale1']],
+    );
 });
 
 test('SSO: a failed sign-in is reported as not authenticated and nothing is saved', async () => {
@@ -181,13 +191,29 @@ test('pickLoginToken takes the host cookie and skips rejected values', () => {
 });
 
 test('findBrowser honours SNAIL_BROWSER and the usual install locations', () => {
-    const present = (...files: string[]) => (file: string) => files.includes(file);
-    assert.equal(ssoModule.findBrowser('win32', { SNAIL_BROWSER: 'C:\\b\\brave.exe' }, present('C:\\b\\brave.exe')), 'C:\\b\\brave.exe');
-    assert.equal(ssoModule.findBrowser('win32', { SNAIL_BROWSER: 'C:\\missing.exe' }, () => false), undefined);
+    const present =
+        (...files: string[]) =>
+        (file: string) =>
+            files.includes(file);
+    assert.equal(
+        ssoModule.findBrowser('win32', { SNAIL_BROWSER: 'C:\\b\\brave.exe' }, present('C:\\b\\brave.exe')),
+        'C:\\b\\brave.exe',
+    );
+    assert.equal(
+        ssoModule.findBrowser('win32', { SNAIL_BROWSER: 'C:\\missing.exe' }, () => false),
+        undefined,
+    );
     const edge = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
-    assert.equal(ssoModule.findBrowser('win32', { 'ProgramFiles(x86)': 'C:\\Program Files (x86)' }, present(edge)), edge);
+    assert.equal(
+        ssoModule.findBrowser('win32', { 'ProgramFiles(x86)': 'C:\\Program Files (x86)' }, present(edge)),
+        edge,
+    );
     assert.equal(
         ssoModule.findBrowser('darwin', {}, present('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')),
-        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
-    assert.equal(ssoModule.findBrowser('linux', { PATH: '/usr/local/bin:/usr/bin' }, present('/usr/bin/chromium')), '/usr/bin/chromium');
+        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    );
+    assert.equal(
+        ssoModule.findBrowser('linux', { PATH: '/usr/local/bin:/usr/bin' }, present('/usr/bin/chromium')),
+        '/usr/bin/chromium',
+    );
 });

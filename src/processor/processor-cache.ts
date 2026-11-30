@@ -5,8 +5,12 @@ import type { CacheOptions, ItemSet, OnError, OnLoaded, OnStart } from './proces
 import * as storage from '../storage.ts';
 
 export class CacheProcessor extends Processor {
-
-    override async processItems(itemSet: ItemSet, onStart: OnStart, onLoaded: OnLoaded, onError: OnError): Promise<void> {
+    override async processItems(
+        itemSet: ItemSet,
+        onStart: OnStart,
+        onLoaded: OnLoaded,
+        onError: OnError,
+    ): Promise<void> {
         const cacheOptions: CacheOptions = {
             enabled: true,
             root: 'cache/' + new URL(this.settings.url).hostname,
@@ -27,7 +31,7 @@ export class CacheProcessor extends Processor {
                     }
                 }
             }
-        }
+        };
         await walk(path.join(storage.instance().dir, cacheOptions.root, itemSet.root));
     }
 }

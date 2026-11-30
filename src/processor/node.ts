@@ -1,20 +1,16 @@
 import referenceManager from './reference-manager.ts';
 import type { ViaEntry } from './reference-manager.ts';
-import type {
-    GetValueOptions,
-    JcrObject,
-    JcrValue,
-    NodeModel,
-    ReferenceOptions,
-    Visitor,
-} from '../types.ts';
+import type { GetValueOptions, JcrObject, JcrValue, NodeModel, ReferenceOptions, Visitor } from '../types.ts';
 import { getFunctionName, isFunction, isNonNegativeNumber, isObject, isRegExp, isString } from '../utils.ts';
 
 const DEFAULT_REFERENCE_DEPTH = 3;
 
-const visitingPromises: Array<Promise<unknown>> = [];
+const visitingPromises: Array<Promise<PromiseSettledResult<unknown>>> = [];
+const visitorErrorHandlers = new WeakMap<Node, (error: unknown) => void>();
 
-/** Predicate used by the `find*` methods. A truthy result means "match" */
+/**
+ * Predicate used by the `find*` methods. A truthy result means "match"
+ */
 export type NodeFilter = (node: Node) => unknown;
 
 export type MatchingMode = 'contains' | 'eq' | 'equals' | 'exact';
@@ -23,7 +19,9 @@ export class Node {
     path: string;
     value: JcrValue;
     host: Node | undefined;
-    /** Set on nodes returned by the reference methods: the chain of properties through which the node was reached */
+    /**
+     * Set on nodes returned by the reference methods: the chain of properties through which the node was reached
+     */
     declare obtainedVia?: ViaEntry[];
 
     constructor(path: string, value: JcrValue, host?: Node) {
@@ -32,7 +30,11 @@ export class Node {
         this.host = host;
     }
 
-    containsProperty(name?: string | null, value?: string | RegExp, matching: MatchingMode = 'contains'): Node | undefined {
+    containsProperty(
+        name?: string | null,
+        value?: string | RegExp,
+        matching: MatchingMode = 'contains',
+    ): Node | undefined {
         return this.findProperty((prop) => {
             if (name && name !== '*' && prop.getName() !== name) {
                 return false;
@@ -198,7 +200,9 @@ export class Node {
         return result;
     }
 
-    /** The JSON object holding the node's own properties (`jcr:content` for a page/asset); `null` for property nodes */
+    /**
+     * The JSON object holding the node's own properties (`jcr:content` for a page/asset); `null` for property nodes
+     */
     getContentObject(): JcrObject | null {
         if (!isObject(this.value)) {
             return null;
@@ -268,14 +272,12 @@ export class Node {
             if (options.escapeHtml) {
                 result = result.replace(/</g, '&lt;').replace(/>/g, '&gt;');
             }
-            const highlight = isString(options.highlight) ?
-                new RegExp(options.highlight, 'gi') :
-                options.highlight;
+            const highlight = isString(options.highlight) ? new RegExp(options.highlight, 'gi') : options.highlight;
             if (isRegExp(highlight)) {
-                result = result.replace(highlight, match => `<mark>${match}</mark>`);
+                result = result.replace(highlight, (match) => `<mark>${match}</mark>`);
             }
             if (options.wrapIn) {
-                if  (/^<\w/.test(options.wrapIn) && /><\/\w+>$/.test(options.wrapIn)) {
+                if (/^<\w/.test(options.wrapIn) && /><\/\w+>$/.test(options.wrapIn)) {
                     const wrapInParts = options.wrapIn.split('><');
                     result = `${wrapInParts[0] + '>'}${result}${'<' + wrapInParts[1]}`;
                 } else {
@@ -311,21 +313,29 @@ export class Node {
         return this.getPrimaryType() === type;
     }
 
-    listReferences(filterOrOptions?: NodeFilter | ReferenceOptions, options?: ReferenceOptions): Promise<Generator<Node, void>> {
+    listReferences(
+        filterOrOptions?: NodeFilter | ReferenceOptions,
+        options?: ReferenceOptions,
+    ): Promise<Generator<Node, void>> {
         const listingOptions = prepareListingOptions(filterOrOptions, options);
         return new Promise((resolve) => {
             referenceManager().addCallback(this.path, resolve, 'listReferences', listingOptions);
         });
     }
 
-    listReferrers(filterOrOptions?: NodeFilter | ReferenceOptions, options?: ReferenceOptions): Promise<Generator<Node, void>> {
+    listReferrers(
+        filterOrOptions?: NodeFilter | ReferenceOptions,
+        options?: ReferenceOptions,
+    ): Promise<Generator<Node, void>> {
         const listingOptions = prepareListingOptions(filterOrOptions, options);
         return new Promise((resolve) => {
             referenceManager().addCallback(this.path, resolve, 'listReferrers', listingOptions);
         });
     }
 
-    /** Changes the in-memory JSON (nothing is written to AEM). `key` is split on `.` or `/` */
+    /**
+     * Changes the in-memory JSON (nothing is written to AEM). `key` is split on `.` or `/`
+     */
     set(key: string, value: JcrValue): void {
         const root = this.getContentObject();
         if (!root || !isString(key)) {
@@ -347,18 +357,11 @@ export class Node {
     /**
      * Low-level traversal. Processors are dispatched by function name (`page`, `asset`, `node`, `resource`,
      * `property`; inline arrows are "anonymous" and are called for every station).
-     * A result other than `undefined` stops the descent and is returned.
+     * A result other than `undefined` stops the descent and is returned
      */
     visit(...processors: Array<Visitor | undefined>): unknown {
-        const visitingResult = traverse(this, this.host || this, ...processors);
-        if (isPromise(visitingResult)) {
-            visitingPromises.push(visitingResult);
-            return;
-        }
-        if (Array.isArray(visitingResult)) {
-            visitingPromises.push(...visitingResult.filter(isPromise));
-        }
-        return visitingResult;
+        const visitingResult = traverse(this, this.host || this, visitorErrorHandlers.get(this), ...processors);
+        return isPromise(visitingResult) ? undefined : visitingResult;
     }
 
     private searchRoot(): Node {
@@ -373,8 +376,17 @@ export class Node {
        Static node methods
        ------------------- */
 
-    static completeVisitors(): Promise<unknown[]> {
-        return Promise.all(visitingPromises);
+    static async completeVisitors(): Promise<unknown[]> {
+        return Promise.all(
+            visitingPromises.map((promise) =>
+                promise.then((result) => {
+                    if (result.status === 'rejected') {
+                        throw result.reason;
+                    }
+                    return result.value;
+                }),
+            ),
+        );
     }
 
     static guessType(path: string, content?: unknown): string {
@@ -399,15 +411,52 @@ export class Node {
     }
 }
 
+export function visitForItem(
+    node: Node,
+    onError: (error: unknown) => void,
+    ...processors: Array<Visitor | undefined>
+): unknown {
+    const previousHandler = visitorErrorHandlers.get(node);
+    visitorErrorHandlers.set(node, onError);
+    try {
+        return node.visit(...processors);
+    } finally {
+        if (previousHandler) {
+            visitorErrorHandlers.set(node, previousHandler);
+        } else {
+            visitorErrorHandlers.delete(node);
+        }
+    }
+}
+
 /* -----------------
    Traversal methods
    ----------------- */
 
-function traverse(target: Node, host: Node, ...processors: Array<Visitor | undefined>): unknown {
+function traverse(
+    target: Node,
+    host: Node,
+    onError: ((error: unknown) => void) | undefined,
+    ...processors: Array<Visitor | undefined>
+): unknown {
     const matchingProcessors = getMatchingProcessors(target, processors);
     let result: unknown;
     for (const processor of matchingProcessors) {
         result = processor(target);
+        if (isPromise(result)) {
+            visitingPromises.push(
+                Promise.resolve(result).then(
+                    (value): PromiseSettledResult<unknown> => ({ status: 'fulfilled', value }),
+                    (reason): PromiseSettledResult<unknown> => {
+                        if (onError) {
+                            onError(reason);
+                            return { status: 'fulfilled', value: undefined };
+                        }
+                        return { status: 'rejected', reason };
+                    },
+                ),
+            );
+        }
         if (result) {
             break;
         }
@@ -422,7 +471,7 @@ function traverse(target: Node, host: Node, ...processors: Array<Visitor | undef
             const breakingResults: unknown[] = [];
             for (const [i, element] of entryValue.entries()) {
                 const newResource = new Node(`${target.path}@${entryKey}[${i}]`, element, host);
-                const newResult = traverse(newResource, host, ...processors);
+                const newResult = traverse(newResource, host, onError, ...processors);
                 isBreakingResult(newResult) && breakingResults.push(newResult);
             }
             if (breakingResults.length > 0) {
@@ -435,13 +484,13 @@ function traverse(target: Node, host: Node, ...processors: Array<Visitor | undef
                 // may run into a loop or have duplicate results
                 continue;
             }
-            const newResult = traverse(newResource, host, ...processors);
+            const newResult = traverse(newResource, host, onError, ...processors);
             if (isBreakingResult(newResult)) {
                 return newResult;
             }
         } else if (entryValue !== undefined) {
             const newResource = new Node(target.path + '@' + entryKey, entryValue, host);
-            const newResult = traverse(newResource, host, ...processors);
+            const newResult = traverse(newResource, host, onError, ...processors);
             if (isBreakingResult(newResult)) {
                 return newResult;
             }
@@ -458,9 +507,19 @@ function getMatchingProcessors(target: Node, processors: Array<Visitor | undefin
     }
     let result: Array<Visitor | undefined>;
     if (target.is('page')) {
-        result = [processorsByName['page'], processorsByName['node'], processorsByName['resource'], processorsByName['anonymous']];
+        result = [
+            processorsByName['page'],
+            processorsByName['node'],
+            processorsByName['resource'],
+            processorsByName['anonymous'],
+        ];
     } else if (target.is('asset')) {
-        result = [processorsByName['asset'], processorsByName['node'], processorsByName['resource'], processorsByName['anonymous']];
+        result = [
+            processorsByName['asset'],
+            processorsByName['node'],
+            processorsByName['resource'],
+            processorsByName['anonymous'],
+        ];
     } else if (target.is('property')) {
         result = [processorsByName['property'], processorsByName['anonymous']];
     } else {
@@ -495,7 +554,10 @@ function firstOf(refs: Generator<Node, void>): Node | undefined {
     return first.done ? undefined : first.value;
 }
 
-function prepareListingOptions(filterOrOptions?: NodeFilter | ReferenceOptions, options?: ReferenceOptions): ReferenceOptions {
+function prepareListingOptions(
+    filterOrOptions?: NodeFilter | ReferenceOptions,
+    options?: ReferenceOptions,
+): ReferenceOptions {
     let result: ReferenceOptions = isObject(filterOrOptions) ? filterOrOptions : isObject(options) ? options : {};
     result = { ...result };
     if (isFunction(filterOrOptions)) {

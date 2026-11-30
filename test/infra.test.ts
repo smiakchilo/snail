@@ -7,7 +7,8 @@ import { createWorkspace, load } from './helpers.ts';
 const ws = createWorkspace();
 const settingsUrl = ws.writeScript(
     'settings.mjs',
-    `export const settings = { url: 'http://fixture.local', path: '/content/x', storagePath: ${JSON.stringify(ws.dir)}, maxParallel: 2 };`);
+    `export const settings = { url: 'http://fixture.local', path: '/content/x', storagePath: ${JSON.stringify(ws.dir)}, maxParallel: 2 };`,
+);
 
 const { readUserData } = await load<typeof import('../src/user.ts')>('user');
 const user = await readUserData(settingsUrl);
@@ -58,6 +59,42 @@ test('TaskQueue.retrieve resolves with the task result', async () => {
     assert.equal(await queue.retrieve(async () => 42), 42);
 });
 
+test('TaskQueue reports rejected tasks after draining the queue', async () => {
+    const queue = new TaskQueue(1);
+    const seen: string[] = [];
+    queue.submit(async () => {
+        throw new Error('task failed');
+    });
+    queue.submit(async () => {
+        seen.push('next');
+    });
+    await assert.rejects(queue.completed(), /task failed/);
+    assert.deepEqual(seen, ['next']);
+});
+
+test('TaskQueue.retrieve rejects when its task fails', async () => {
+    const queue = new TaskQueue(1);
+    await assert.rejects(
+        queue.retrieve(async () => {
+            throw new Error('retrieve failed');
+        }),
+        /retrieve failed/,
+    );
+    await queue.completed();
+});
+
+test('TaskQueue resolves multiple completion waiters', async () => {
+    let completions = 0;
+    const queue = new TaskQueue(1, () => {
+        completions++;
+    });
+    queue.submit(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+    await Promise.all([queue.completed(), queue.completed()]);
+    assert.equal(completions, 1);
+});
+
 test('utils', () => {
     assert.equal(utils.isString('a'), true);
     assert.equal(utils.isString(1), false);
@@ -66,8 +103,14 @@ test('utils', () => {
     assert.ok(!utils.isObject(null));
     assert.equal(utils.isNonNegativeNumber(0), true);
     assert.equal(utils.isNonNegativeNumber(-1), false);
-    assert.equal(utils.getFunctionName(function foo() {}), 'foo');
-    assert.equal(utils.getFunctionName(() => 1), 'anonymous');
+    assert.equal(
+        utils.getFunctionName(function foo() {}),
+        'foo',
+    );
+    assert.equal(
+        utils.getFunctionName(() => 1),
+        'anonymous',
+    );
     assert.equal(utils.truncate('a  b\n c', 100), 'a b c');
     assert.equal(utils.truncate('abcdefghij', 8), 'abcde...');
     assert.equal(utils.truncate('abcdefghijkl', 8, 'middle').includes('...'), true);

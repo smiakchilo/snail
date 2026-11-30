@@ -19,6 +19,8 @@ export abstract class FileAppender {
 
     abstract warn(...args: unknown[]): void;
 
-    /** Finishes the file and resolves to the number of bytes written; rejects if the file cannot be written */
+    /**
+     * Finishes the file and resolves to the number of bytes written; rejects if the file cannot be written
+     */
     abstract end(): Promise<number>;
 }

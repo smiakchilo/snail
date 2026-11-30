@@ -19,7 +19,9 @@ let fileFormat: ReportFormat = 'html';
    Logging functions
    ----------------- */
 
-/** Adds cells to the report table. A new row starts when the first label recurs */
+/**
+ * Adds cells to the report table. A new row starts when the first label recurs
+ */
 export function cell(values: unknown[]): void;
 export function cell(label: string, ...values: unknown[]): void;
 export function cell(value: unknown): void;
@@ -40,7 +42,9 @@ export function file(...args: unknown[]): void {
     getFileAppender().info(...args);
 }
 
-/** Attaches a note to the last cell; a single `http(s)` URL becomes a link chip */
+/**
+ * Attaches a note to the last cell; a single `http(s)` URL becomes a link chip
+ */
 export function footnote(text: unknown): void;
 export function footnote(label: string, text: unknown): void;
 export function footnote(...args: unknown[]): void {
@@ -52,7 +56,9 @@ export function info(...args: unknown[]): void {
     getFileAppender().info(...args);
 }
 
-/** Framework progress line: strings (optional prefix + message) and one `ProgressOptions` object, in any order */
+/**
+ * Framework progress line: strings (optional prefix + message) and one `ProgressOptions` object, in any order
+ */
 export function progress(...args: Array<string | ProgressOptions>): void {
     consoleAppender.progress(...args);
 }
@@ -61,7 +67,9 @@ export function screen(...args: unknown[]): void {
     consoleAppender.debug(...args);
 }
 
-/** Fixes the column order/names of the report table */
+/**
+ * Fixes the column order/names of the report table
+ */
 export function table(...columns: string[]): void {
     getFileAppender().table(...columns);
 }
@@ -105,7 +113,8 @@ export async function finalize(): Promise<string[]> {
     if (fileFormat === 'html' && bytesWritten > MAX_FILE_SIZE) {
         debug(
             `Log file is ${(bytesWritten / 1024 / 1024).toFixed(1)} MB long.`,
-            `Splitting in chunks of ~${MAX_FILE_SIZE / 1024 / 1024} MB...`);
+            `Splitting in chunks of ~${MAX_FILE_SIZE / 1024 / 1024} MB...`,
+        );
         return await split(appender.filePath, MAX_FILE_SIZE);
     }
     return [appender.filePath];

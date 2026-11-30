@@ -11,13 +11,16 @@ function currentFile(url: string = import.meta.url): string {
     return fileURLToPath(url);
 }
 
-/** Includes the underlying `cause` (undici reports every network failure as a bare "fetch failed") */
+/**
+ * Includes the underlying `cause` (undici reports every network failure as a bare "fetch failed")
+ */
 function errorMessage(error: unknown): string {
     if (error instanceof Error && error.message) {
         const cause: unknown = error.cause;
         if (cause instanceof Error) {
             const code = (cause as { code?: unknown }).code;
-            const detail = typeof code === 'string' && !cause.message.includes(code) ? `${code}: ${cause.message}` : cause.message;
+            const detail =
+                typeof code === 'string' && !cause.message.includes(code) ? `${code}: ${cause.message}` : cause.message;
             if (detail && detail !== error.message) {
                 return `${error.message} (${detail})`;
             }
@@ -27,7 +30,9 @@ function errorMessage(error: unknown): string {
     return String(error);
 }
 
-/** Ends a stream and settles when it has finished flushing (rejects if the stream fails) */
+/**
+ * Ends a stream and settles when it has finished flushing (rejects if the stream fails)
+ */
 function endStream(stream: Writable): Promise<void> {
     return new Promise((resolve, reject) => {
         stream.end((error?: Error | null) => (error ? reject(error) : resolve()));
@@ -102,7 +107,11 @@ function truncate(text: string, length: number, position?: RegExp | 'middle'): s
     }
     if (position === 'middle') {
         const half = Math.floor(length / 2);
-        return flattened.substring(0, half - 1).replace(/\.+$/, '') + '...' + flattened.substring(flattened.length - half + 2);
+        return (
+            flattened.substring(0, half - 1).replace(/\.+$/, '') +
+            '...' +
+            flattened.substring(flattened.length - half + 2)
+        );
     }
     return flattened.substring(0, length - 3).replace(/\.+$/, '') + '...';
 }
@@ -121,5 +130,5 @@ export {
     isRegExp,
     isString,
     randomString,
-    truncate
-}
+    truncate,
+};

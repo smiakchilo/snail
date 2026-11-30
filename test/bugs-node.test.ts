@@ -58,7 +58,10 @@ test('property nodes have no content object: get/getChild/set/getResourceType do
 
 test('nodes with a null value do not crash the accessors', () => {
     const empty = new Node('/c/p', { 'jcr:primaryType': 'cq:Page' });
-    assert.equal(empty.findNode((n) => n.getResourceType() === 'x'), undefined);
+    assert.equal(
+        empty.findNode((n) => n.getResourceType() === 'x'),
+        undefined,
+    );
     assert.equal(empty.getTitle(), undefined);
     assert.equal(new Node('/c/n', null).getResourceType(), undefined);
 });

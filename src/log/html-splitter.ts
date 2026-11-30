@@ -4,7 +4,9 @@ import { currentDirectory } from '../utils.ts';
 import path from 'path';
 
 export async function split(original: string, chunkSize: number): Promise<string[]> {
-    const template = fs.readFileSync(path.join(currentDirectory(), 'log', 'resources', 'page.html'), { encoding: 'utf8' });
+    const template = fs.readFileSync(path.join(currentDirectory(), 'log', 'resources', 'page.html'), {
+        encoding: 'utf8',
+    });
     const [header = '', footer = ''] = template.split('<!--body-->');
 
     const fileNames: string[] = [];
@@ -16,7 +18,7 @@ export async function split(original: string, chunkSize: number): Promise<string
     let pendingEnd: string | null = null;
 
     fs.mkdirSync(original.replace(/\.html$/, ''), { recursive: true });
-    let currentFileName = original.replace(/\.html$/, '/part-' + (partNumber++) + '.html');
+    let currentFileName = original.replace(/\.html$/, '/part-' + partNumber++ + '.html');
     fileNames.push(currentFileName);
 
     const readStream = fs.createReadStream(original, { encoding: 'utf8' });
@@ -42,12 +44,12 @@ export async function split(original: string, chunkSize: number): Promise<string
             pendingStart = line;
             pendingEnd = `</${transferableToken}>`;
         }
-        if (((readStream.bytesRead - bytesReadInPreviousChunks) > chunkSize) && isSplittable) {
+        if (readStream.bytesRead - bytesReadInPreviousChunks > chunkSize && isSplittable) {
             writeStream.write((pendingEnd || '') + uncommentTemplate(footer, currentFileName));
             writeStream.end();
             bytesReadInPreviousChunks = readStream.bytesRead;
 
-            currentFileName = original.replace(/\.html$/, '/part-' + (partNumber++) + '.html');
+            currentFileName = original.replace(/\.html$/, '/part-' + partNumber++ + '.html');
             fileNames.push(currentFileName);
 
             writeStream = fs.createWriteStream(currentFileName, { encoding: 'utf8', flush: true });
@@ -60,7 +62,9 @@ export async function split(original: string, chunkSize: number): Promise<string
 }
 
 function createNav(original: string, fileNames: string[]): void {
-    const template = fs.readFileSync(path.join(currentDirectory(), 'log', 'resources', 'nav.html'), { encoding: 'utf8' });
+    const template = fs.readFileSync(path.join(currentDirectory(), 'log', 'resources', 'nav.html'), {
+        encoding: 'utf8',
+    });
     let content = `<a href="${original}" target="_blank">Full log</a>`;
     content += fileNames.map((f, i) => `<a href="${f}" target="_parent">Part ${i + 1}</a>`).join('');
     fs.writeFileSync(original.replace(/\.html$/, '/nav.html'), template.replace('<!--body-->', content));
@@ -80,5 +84,7 @@ function extractTransferableToken(line: string): string | null {
 }
 
 function uncommentTemplate(src: string, parentFile: string): string {
-    return src.replace(/<!--\(splitmode\)(.+?)-->/gs, (_match: string, group: string) => group.trim().replace('{parent}', encodeURIComponent(parentFile)));
+    return src.replace(/<!--\(splitmode\)(.+?)-->/gs, (_match: string, group: string) =>
+        group.trim().replace('{parent}', encodeURIComponent(parentFile)),
+    );
 }

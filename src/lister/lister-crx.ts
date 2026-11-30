@@ -8,7 +8,8 @@ export class CrxLister extends Lister {
         const effectivePath = this.effectivePath(path);
         return log.withSpinner(
             async () => await prepareListInternal(this.settings.url, effectivePath),
-            'Preparing content list');
+            'Preparing content list',
+        );
     }
 }
 
@@ -30,7 +31,7 @@ async function prepareListInternal(server: string, path: string): Promise<string
             return [];
         }
         const results = json['results']
-            .map((result: unknown) => isObject(result) ? result['path'] : undefined)
+            .map((result: unknown) => (isObject(result) ? result['path'] : undefined))
             .filter(isString);
         if (!results.length) {
             results.push(path);
