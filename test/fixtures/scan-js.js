@@ -1,4 +1,4 @@
-import { log } from 'snail-cli';
+import { log } from '../../src/api.ts';
 
 export const settings = {
     url: 'http://fixture.local',

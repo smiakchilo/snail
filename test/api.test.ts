@@ -3,8 +3,13 @@ import { resolve } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
-// Bare-specifier resolution through the package self-reference ("exports" of package.json), as user scripts do
+// Keep the package self-reference working for existing consumers.
 const api = await import('snail-cli');
+
+test('relative imports expose the same public API as the package self-reference', async () => {
+    const relativeApi = await import('../src/api.ts');
+    assert.equal(relativeApi, api);
+});
 
 test('public API exposes the script-facing surface', () => {
     for (const name of ['autorun', 'log', 'Node', 'fetch', 'fetchSync', 'getResourceUrl', 'isObject', 'isString', 'currentDirectory']) {

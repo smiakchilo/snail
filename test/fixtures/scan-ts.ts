@@ -1,5 +1,5 @@
-import { log } from 'snail-cli';
-import type { Node, Settings } from 'snail-cli';
+import { log } from '../../src/api.ts';
+import type { Node, Settings } from '../../src/api.ts';
 
 export const settings: Settings = {
     url: 'http://fixture.local',

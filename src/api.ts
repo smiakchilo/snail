@@ -1,8 +1,9 @@
 /**
  * Public API of Snail CLI. User scripts import from here:
  *
- *     import { autorun, log, Node, type Settings } from 'snail-cli';
+ *     import { autorun, log, Node, type Settings } from '../../src/api.ts';
  *
+ * The relative path above is for `script/<project>/` files; adjust it for other depths.
  * Everything else under `src/` is internal and may change.
  */
 
