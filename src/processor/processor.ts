@@ -65,6 +65,9 @@ export class Processor {
 
         const timer = new Timer();
         const usesRefManager = needsReferenceManager(processors);
+        if (usesRefManager) {
+            referenceManager().begin();
+        }
 
         let traversedCount = 0;
         let failedCount = 0;

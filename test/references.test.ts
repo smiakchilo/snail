@@ -21,8 +21,14 @@ const n5 = page('/content/n5', { link: '/content/n5' });
 const n6 = page('/content/n6', { text: 'no links' });
 [n1, n2, n3, n4, n5, n6].forEach((p) => rm.default().checkIn(p));
 
-// Only one reference query per page: a second call for the same path orphans the first (KI-02)
+const component = new Node('/content/n2/jcr:content/par', { 'jcr:primaryType': 'nt:unstructured' });
+const unscanned = page('/content/unscanned', { link: '/content/n2' });
 const directRefs = n2.findReferences({ maxDepth: 0 });
+const sameReferences = n2.findReferences({ maxDepth: 0 });
+const sameReferrers = n2.findReferrers({ maxDepth: 0 });
+const componentRefs = component.findReferences();
+const componentReferrer = component.findReferrer();
+const unscannedRefs = unscanned.findReferences();
 const referrers = n3.findReferrers();
 const firstReferrer = n1.findReferrer();
 const noRefs = n6.findReferences();
@@ -33,6 +39,38 @@ test('direct references (maxDepth 0)', async () => {
     assert.deepEqual(
         (await directRefs).map((r) => r.getPath()),
         ['/content/n3'],
+    );
+});
+
+test('T-REFS-MULTI-CALL-SAME-PATH: every call for the same page settles', async () => {
+    assert.deepEqual(
+        (await sameReferences).map((r) => r.getPath()),
+        ['/content/n3'],
+    );
+    assert.deepEqual(
+        (await sameReferrers).map((r) => r.getPath()),
+        ['/content/n1'],
+    );
+});
+
+test('T-REFS-NON-PAGE-NODE: components and unscanned pages resolve with an empty result', async () => {
+    assert.deepEqual(await componentRefs, []);
+    assert.equal(await componentReferrer, undefined);
+    assert.deepEqual(await unscannedRefs, []);
+});
+
+test('T-REFS-LATE-CALL: a call after finalize() resolves with an empty result', async () => {
+    assert.deepEqual(await n2.findReferences(), []);
+    assert.equal(await n2.findReferrer(), undefined);
+    rm.default().begin();
+    const x = page('/content/x', { link: '/content/y' });
+    rm.default().checkIn(x);
+    rm.default().checkIn(page('/content/y', { text: 'end' }));
+    const next = x.findReferences();
+    rm.default().finalize();
+    assert.deepEqual(
+        (await next).map((r) => r.getPath()),
+        ['/content/y'],
     );
 });
 

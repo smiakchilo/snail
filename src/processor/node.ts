@@ -206,7 +206,8 @@ export class Node {
      * Finds the first page or asset that this item links to (through `/content/...` strings in its properties).
      * The promise settles only after the whole scan has finished, so rows written after the `await` appear after
      * the rows of all items.
-     * Call at most one reference method per item, only on a page or asset, and only inside a processor function whose
+     * Several reference calls per item are allowed. On anything but a page or asset the result is empty. Use it only
+     * inside a processor function whose
      * source text contains a call such as `.findReference(`
      *
      * @param filter - An optional predicate called with each candidate (a model instance); only candidates for
@@ -224,7 +225,8 @@ export class Node {
      * directly or through other items. Only items scanned in the current run are known.
      * The promise settles only after the whole scan has finished, so rows written after the `await` appear after
      * the rows of all items.
-     * Call at most one reference method per item, only on a page or asset, and only inside a processor function whose
+     * Several reference calls per item are allowed. On anything but a page or asset the result is empty. Use it only
+     * inside a processor function whose
      * source text contains a call such as `.findReferences(`
      *
      * @param filterOrOptions - Either a predicate called with each candidate (a model instance), or a
@@ -243,7 +245,8 @@ export class Node {
      * Finds the first page or asset that links to this item (through `/content/...` strings in its properties).
      * The promise settles only after the whole scan has finished, so rows written after the `await` appear after
      * the rows of all items.
-     * Call at most one reference method per item, only on a page or asset, and only inside a processor function whose
+     * Several reference calls per item are allowed. On anything but a page or asset the result is empty. Use it only
+     * inside a processor function whose
      * source text contains a call such as `.findReferrer(`
      *
      * @param filter - An optional predicate called with each candidate (a model instance); only candidates for
@@ -261,7 +264,8 @@ export class Node {
      * directly or through other items. Only items scanned in the current run are known.
      * The promise settles only after the whole scan has finished, so rows written after the `await` appear after
      * the rows of all items.
-     * Call at most one reference method per item, only on a page or asset, and only inside a processor function whose
+     * Several reference calls per item are allowed. On anything but a page or asset the result is empty. Use it only
+     * inside a processor function whose
      * source text contains a call such as `.findReferrers(`
      *
      * @param filterOrOptions - Either a predicate called with each candidate (a model instance), or a
@@ -583,8 +587,8 @@ export class Node {
 
     /**
      * Lazy variant of `findReferences`: yields the linked pages and assets one by one, so the caller can stop early.
-     * The same restrictions apply: the promise settles after the whole scan, and at most one reference method may be
-     * used per item
+     * The same restrictions apply: the promise settles after the whole scan, and the result is empty for anything
+     * but a page or asset
      *
      * @param filterOrOptions - Either a predicate called with each candidate, or a `ReferenceOptions` object with
      * `filter`, `maxDepth` and `maxResults`. When nothing limits the search, `maxDepth` defaults to 3
@@ -603,8 +607,8 @@ export class Node {
 
     /**
      * Lazy variant of `findReferrers`: yields the pages and assets that link to this item one by one, so the caller
-     * can stop early. The same restrictions apply: the promise settles after the whole scan, and at most one
-     * reference method may be used per item
+     * can stop early. The same restrictions apply: the promise settles after the whole scan, and the result is empty
+     * for anything but a page or asset
      *
      * @param filterOrOptions - Either a predicate called with each candidate, or a `ReferenceOptions` object with
      * `filter`, `maxDepth` and `maxResults`. When nothing limits the search, `maxDepth` defaults to 3

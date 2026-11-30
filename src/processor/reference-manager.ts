@@ -19,8 +19,16 @@ export default function instance(): ReferenceManager {
 }
 
 class ReferenceManager {
-    callbacks: Record<string, ReferenceCallback> = {};
+    callbacks: Record<string, ReferenceCallback[]> = {};
     storage: Record<string, ReferencedNode> = {};
+    private finalized = false;
+
+    /**
+     * Starts a new scan: calls made after the previous `finalize()` no longer resolve immediately
+     */
+    begin(): void {
+        this.finalized = false;
+    }
 
     addCallback(
         path: string,
@@ -28,7 +36,14 @@ class ReferenceManager {
         methodName: ReferenceMethod,
         options: ReferenceOptions,
     ): void {
-        this.callbacks[path] = [callback, methodName, options];
+        if (this.finalized) {
+            // The graph is gone, so a late call (e.g. from `after()`) can only be answered with an empty result
+            callback(emptyReferences());
+            return;
+        }
+        const entries = this.callbacks[path] ?? [];
+        entries.push([callback, methodName, options]);
+        this.callbacks[path] = entries;
     }
 
     checkIn(node: Node): void {
@@ -47,19 +62,20 @@ class ReferenceManager {
                 referencedNode && referencedNode.addUpstreamReference(node.path, via);
             }
         }
-        for (const path of Object.keys(this.callbacks)) {
+        for (const [path, entries] of Object.entries(this.callbacks)) {
+            // Nodes that are not pages/assets, or were not scanned, are not in the graph: they have no references
             const referencedNode = this.storage[path];
-            const entry = this.callbacks[path];
-            if (!referencedNode || !entry) {
-                continue;
+            for (const [callback, methodName, options] of entries) {
+                callback(referencedNode ? referencedNode[methodName](this.storage, options) : emptyReferences());
             }
-            const [callback, methodName, options] = entry;
-            callback(referencedNode[methodName](this.storage, options));
         }
         this.callbacks = {};
         this.storage = {};
+        this.finalized = true;
     }
 }
+
+function* emptyReferences(): Generator<Node, void> {}
 
 class ReferencedNode {
     readonly node: Node;
