@@ -88,8 +88,16 @@ export async function init(): Promise<Capabilities> {
 }
 
 /**
- * GET with the session cookie. Resolves to `undefined` (and logs) if the server cannot be reached.
- * A signed-in (SSO) session that the server rejects is renewed once, shared by all concurrent requests
+ * Downloads a URL asynchronously with a GET request that carries the session cookie of the run (and goes through
+ * `settings.proxy`, if set). It never throws for network failures: they are logged and `undefined` is returned.
+ * A signed-in (SSO) session that the server rejects is renewed once, shared by all concurrent requests; if that
+ * fails the run stops
+ *
+ * Read-only by design: scripts must not use it to change content in AEM
+ *
+ * @param url - The absolute URL, usually built with `getResourceUrl()`
+ * @returns The response (check `ok`/`status` and read the body with `json()` or `text()`), or `undefined` when the
+ * server could not be reached
  */
 export async function fetch(url: string): Promise<Response | undefined> {
     const usedCookie = cookie;
@@ -145,7 +153,14 @@ function isRejected(response: Response): boolean {
 }
 
 /**
- * Blocking GET with the session cookie. Does not honour `settings.proxy` (KI-13)
+ * Downloads a URL synchronously (the whole process waits), with a GET request that carries the session cookie. It
+ * is meant for scripts that need a value inside a non-async `page()` or `node()` function, and should be used
+ * sparingly because it blocks all parallel work. It ignores `settings.proxy` and cannot renew an expired SSO
+ * session. Network failures are logged, not thrown
+ *
+ * @param url - The absolute URL, usually built with `getResourceUrl()`
+ * @returns A response whose `json()` and `text()` return their results directly (no `await` is needed), or `null`
+ * when the server could not be reached
  */
 export function fetchSync(url: string): ReturnType<typeof syncFetch> | null {
     try {
@@ -156,6 +171,13 @@ export function fetchSync(url: string): ReturnType<typeof syncFetch> | null {
     }
 }
 
+/**
+ * Builds the full URL of a resource on the AEM instance of the script (`settings.url`)
+ *
+ * @param path - A repository path (`/content/hpe/en/home`, optionally with an extension or selectors, for example
+ * `.1.json`). A path that is not under one of the `settings.path` roots is treated as relative to the first root
+ * @returns The absolute URL
+ */
 export function getResourceUrl(path: string): string {
     const settings = activeSettings();
     const roots = Array.isArray(settings.path) ? settings.path : [settings.path];
