@@ -1,0 +1,194 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import * as log from './log/log.ts';
+import { isNewerThan } from './time.ts';
+import type { Span } from './types.ts';
+import { activeSettings } from './user.ts';
+import { errorMessage, isString } from './utils.ts';
+
+class Storage {
+    readonly dir: string;
+
+    constructor() {
+        this.dir = activeSettings().storagePath || path.join(os.homedir(), '.snail');
+    }
+
+    /** Returns the parsed JSON, or the raw text if it is not JSON, or `null` if absent/outdated */
+    get(key: string, span?: Span | false): unknown {
+        const fileName = this.getName(key);
+        if (!fs.existsSync(fileName)) {
+            // log.warn(`Storage for "${key}" is not found`);
+            return null;
+        }
+        if (span) {
+            const timestamp = getTimestamp(fileName, this.dir);
+            if (!isNewerThan(timestamp, span)) {
+                // The value is outdated
+                return null;
+            }
+        }
+        if (fs.lstatSync(fileName).isDirectory()) {
+            log.warn(`"${key}" is a directory. A file is expected`);
+            return null;
+        }
+        let content: string;
+        try {
+            content = fs.readFileSync(fileName, { encoding: 'utf8' });
+        } catch (e) {
+            log.error(`Could not read data for "${key}"`, errorMessage(e));
+            return null;
+        }
+        if (!content.length) {
+            return content;
+        }
+        try {
+            return JSON.parse(content);
+        } catch (e) {
+            return content;
+        }
+    }
+
+    getName(key: string): string {
+        const escapedKey = escape(key);
+        return path.join(this.dir, escapedKey);
+    }
+
+    getTimestamp(key: string): number | null {
+        const fileName = this.getName(key);
+        if (!fs.existsSync(fileName)) {
+            return null;
+        }
+        return getTimestamp(fileName, this.dir);
+    }
+
+    remove(key: string): void {
+        const fileName = this.getName(key);
+        if (!fs.existsSync(fileName)) {
+            // log.warn(`Storage for "${key}" is not found`);
+            return;
+        }
+        try {
+            fs.rmSync(fileName, { recursive: true });
+        } catch (e) {
+            log.error(`Could not remove data for "${key}"`, errorMessage(e));
+            return;
+        }
+        let parentName = path.dirname(fileName);
+        while (parentName !== this.dir) {
+            try {
+                fs.rmSync(parentName);
+                parentName = path.dirname(parentName);
+            } catch (e) {
+                // The directory is not empty
+                return;
+            }
+        }
+    }
+
+    async removeAsync(key: string): Promise<void> {
+        const fileName = this.getName(key);
+        if (!fs.existsSync(fileName)) {
+            // log.warn(`Storage for "${key}" is not found`);
+            return;
+        }
+        try {
+            await fs.promises.rm(fileName, { recursive: true });
+        } catch (e) {
+            log.error(`Could not remove data for "${key}"`, errorMessage(e));
+            return;
+        }
+        let parentName = path.dirname(fileName);
+        while (parentName !== this.dir) {
+            try {
+                await fs.promises.rm(parentName);
+                parentName = path.dirname(parentName);
+            } catch (e) {
+                // The directory is not empty
+                return;
+            }
+        }
+    }
+
+    set(key: string, value: unknown): void {
+        const fileName = this.getName(key);
+        const dirName = path.dirname(fileName);
+        try {
+            if (!fs.existsSync(dirName)) {
+                fs.mkdirSync(dirName, { recursive: true });
+            }
+            const effectiveValue = isString(value) ? value : JSON.stringify(value);
+            fs.writeFileSync(fileName, effectiveValue, { encoding: 'utf8' });
+        } catch (e) {
+            log.error(`Could not set data for "${key}"`, errorMessage(e));
+        }
+    }
+
+    updateTimestamp(key: string, timestamp: number = Date.now()): void {
+        const fileName = this.getName(key);
+        if (!fs.existsSync(fileName)) {
+            // log.warn(`Storage for "${key}" is not found`);
+            return;
+        }
+        if (!fs.lstatSync(fileName).isDirectory()) {
+            log.warn(`"${key}" is a file. A directory is expected`);
+            return;
+        }
+        const metaFileName = path.join(fileName, '.updated');
+        try {
+            fs.writeFileSync(metaFileName, timestamp.toString(), { encoding: 'utf8' });
+        } catch (e) {
+            log.error(`Could not set timestamp for ${fileName}`, errorMessage(e));
+        }
+    }
+}
+
+let storage: Storage | undefined;
+export function instance(): Storage {
+    if (!storage) {
+        storage = new Storage();
+    }
+    return storage;
+}
+
+export type { Storage };
+
+/* ---------------
+   Service methods
+   --------------- */
+
+function getTimestamp(fileName: string, rootDir: string): number | null {
+    if (!fs.existsSync(fileName)) {
+        return null;
+    }
+    const stat = fs.lstatSync(fileName);
+    if (!stat.isDirectory()) {
+        return stat.mtimeMs;
+    }
+    let effectiveFileName = fileName;
+    let metaFileName = path.join(effectiveFileName, '.updated');
+    while (!fs.existsSync(metaFileName)) {
+        if (effectiveFileName === rootDir) {
+            return null;
+        }
+        effectiveFileName = path.resolve(effectiveFileName, '..');
+        metaFileName = path.join(effectiveFileName, '.updated');
+    }
+    try {
+        const metaFileContent = fs.readFileSync(metaFileName, { encoding: 'utf8' }).trim();
+        const timestamp = parseInt(metaFileContent, 10);
+        if (isNaN(timestamp)) {
+            return null;
+        }
+        return timestamp;
+    } catch (e) {
+        log.error(`Could not retrieve timestamp for ${fileName}`, errorMessage(e));
+        return null;
+    }
+}
+
+function escape(value: string): string {
+    return (value || '_')
+        .replace(/[\\/]+/g, '/')
+        .replace(/[^A-Za-z0-9-_./]+/g, '-');
+}

@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { load } from './helpers.ts';
+
+// Defects that the type checker exposed during the TypeScript migration (see docs/KNOWN-ISSUES.md)
+const { Node } = await load<typeof import('../src/processor/node.ts')>('processor/node');
+
+const asset = new Node('/content/dam/a.png', {
+    'jcr:primaryType': 'dam:Asset',
+    'jcr:content': {
+        'jcr:primaryType': 'dam:AssetContent',
+        metadata: { 'dc:title': 'x', nested: { deep: 'y' } },
+    },
+});
+
+test('KI-03: getChild accepts nested paths', () => {
+    const tree = new Node('/x', { a: { good: { 'jcr:primaryType': 'nt:unstructured' }, b: { c: {} } } });
+    assert.equal(tree.getChild('a/good')?.getPath(), '/x/a/good');
+    assert.equal(tree.getChild('a/b/c')?.getPath(), '/x/a/b/c');
+    assert.equal(tree.getChild('a\\b')?.getPath(), '/x/a/b');
+    assert.equal(tree.getChild('a/missing'), null);
+});
+
+test('KI-04: getParent/getAncestor work for assets', () => {
+    const deep = asset.findNode((n) => n.getName() === 'nested');
+    assert.ok(deep);
+    assert.equal(deep.getParent()?.getPath(), '/content/dam/a.png/metadata');
+    assert.equal(deep.getAncestor(2), null);
+});
+
+test('KI-29: find/findProperty return a node, also for multi-value elements', () => {
+    const page = new Node('/c/p', { 'jcr:primaryType': 'cq:Page', 'jcr:content': { tags: ['a', 'b'], title: 't' } });
+    const first = page.findProperty((p) => p.getName().startsWith('tags'));
+    assert.ok(first && !Array.isArray(first));
+    assert.equal(first.getName(), 'tags[0]');
+    assert.equal(page.findProperties((p) => p.getName().startsWith('tags')).length, 2);
+});
+
+test('KI-29: async visitors on multi-value elements are awaited by completeVisitors', async () => {
+    const seen: string[] = [];
+    new Node('/x', { tags: ['a', 'b'] }).visit(async function property(p) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        seen.push(p.getName());
+    });
+    await Node.completeVisitors();
+    assert.deepEqual(seen, ['tags[0]', 'tags[1]']);
+});
+
+test('property nodes have no content object: get/getChild/set/getResourceType do not read the node itself', () => {
+    const prop = new Node('/c/p/jcr:content@title', 'hello');
+    assert.equal(prop.getContentObject(), null);
+    assert.equal(prop.get('path'), null);
+    assert.equal(prop.getChild('value'), null);
+    assert.equal(prop.getResourceType(), undefined);
+    prop.set('extra', 1);
+    assert.equal((prop as unknown as Record<string, unknown>)['extra'], undefined);
+});
+
+test('nodes with a null value do not crash the accessors', () => {
+    const empty = new Node('/c/p', { 'jcr:primaryType': 'cq:Page' });
+    assert.equal(empty.findNode((n) => n.getResourceType() === 'x'), undefined);
+    assert.equal(empty.getTitle(), undefined);
+    assert.equal(new Node('/c/n', null).getResourceType(), undefined);
+});
+
+test('containsText and find return plain values for unusable input', () => {
+    const prop = new Node('/p@a', '');
+    assert.equal(prop.containsText('x'), false);
+    assert.equal(asset.find(undefined as never), undefined);
+});
+
+test('KI-18: a string highlight marks all occurrences, case-insensitively', () => {
+    const prop = new Node('/p@a', 'Hello hello');
+    assert.equal(prop.getValue({ highlight: 'hel' }), '<mark>Hel</mark>lo <mark>hel</mark>lo');
+});
+
+test('reference options passed by the caller are not mutated', async () => {
+    const options = { maxResults: 1 };
+    const filter = () => true;
+    const page = new Node('/c/p', { 'jcr:primaryType': 'cq:Page' });
+    void page.listReferences(filter, options);
+    assert.deepEqual(options, { maxResults: 1 });
+});
