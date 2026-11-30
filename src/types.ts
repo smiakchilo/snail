@@ -4,9 +4,23 @@ import type { Node } from './processor/node.ts';
    JSON content (from AEM)
    ---------------------- */
 
+/**
+ * A JSON-compatible primitive value stored in JCR content
+ */
 export type JcrPrimitive = string | number | boolean | null;
+
+/**
+ * Any JSON-compatible value that can occur in a JCR content tree
+ */
 export type JcrValue = JcrPrimitive | JcrValue[] | JcrObject;
+
+/**
+ * A record of named JCR properties or child nodes
+ */
 export interface JcrObject {
+    /**
+     * The value of a property or child node, recursively represented as JSON-compatible data
+     */
     [key: string]: JcrValue;
 }
 
@@ -19,50 +33,90 @@ export interface JcrObject {
  */
 export type Span = string | number | true;
 
+/**
+ * A supported report output format
+ */
 export type ReportFormat = 'html' | 'csv';
 
+/**
+ * A synchronous or asynchronous transformation applied to downloaded or cached item content
+ *
+ * @param path - The path of the item whose content is being transformed
+ * @param content - The item's content tree before transformation
+ * @returns The transformed content tree
+ */
 export type Preprocessor = (path: string, content: JcrObject) => JcrObject | Promise<JcrObject>;
 
 /**
- * A class (usually extending `Node`) that is instantiated for each page/asset root
+ * A constructor used to create the model instance for each page or asset root
+ *
+ * @param path - The repository path of the item root
+ * @param value - The root node's JCR value
+ * @param host - The parent node, when the item root has one
+ * @returns The constructed node model
  */
 export type NodeModel<N extends Node = Node> = new (path: string, value: JcrValue, host?: Node) => N;
 
+/**
+ * Runtime and output configuration for one scan
+ */
 export interface Settings {
     /**
-     * AEM base URL
+     * Base URL of the AEM instance to scan
      */
     url: string;
     /**
-     * Content root(s). `cache:/content/x` reads only from the local content cache
+     * Repository root or roots to scan; a string beginning with `cache:` reads only the local content cache
      */
     path: string | string[];
     /**
-     * `user:password` for the form login. Without it, Adobe-hosted AEM (`*.adobeaemcloud.com`) uses the browser sign-in
+     * `user:password` credentials for form login; without credentials, Adobe-hosted AEM uses browser sign-in
      */
     auth?: string;
+    /**
+     * Proxy URL used for network requests made through the asynchronous fetch client
+     */
     proxy?: string;
     /**
-     * Concurrency for probes, tree walking and item processing. Must be a positive number
+     * Maximum number of concurrent capability probes, tree-walk requests, and item-processing tasks; must be positive
      */
     maxParallel: number;
     /**
-     * `walk` forces the Sling JSON endpoints even when CRXDE is available
+     * Content sourcing strategy; `walk` forces Sling JSON endpoints, while `crx` selects CRXDE when available
      */
     sourcing?: 'walk' | 'crx';
     /**
-     * Builds the reference graph that `findReferences`/`findReferrers` need. Turned on automatically when a processor's
-     * source text contains a call such as `.findReferences(`; set it for calls made through helpers or aliases
+     * Whether to build the graph used by `findReferences` and `findReferrers`. Enabled automatically when a processor
+     * contains a direct call. Use this property to set explicitly when a script uses calls hidden behind helpers or
+     * aliases
      */
     references?: boolean;
+    /**
+     * List-cache lifetime; `false` disables caching of discovered item paths
+     */
     cacheResourceList?: Span | false;
+    /**
+     * Content-cache lifetime; `false` disables caching of downloaded item content
+     */
     cacheResourceContent?: Span | false;
+    /**
+     * Directory used to persist list and content caches
+     */
     storagePath?: string;
+    /**
+     * Format used to write the scan report
+     */
     format?: ReportFormat;
+    /**
+     * Node subclass used to construct each page or asset root
+     */
     model?: NodeModel;
+    /**
+     * Function applied to each item's content before it is stored and visited
+     */
     preprocessor?: Preprocessor;
     /**
-     * Consumed by project setup modules only
+     * Project-specific environment name consumed by setup modules
      */
     env?: string;
 }
@@ -72,17 +126,23 @@ export interface Settings {
    ------------ */
 
 /**
- * A function passed to `Node.visit` or exported by a user script as `page`, `asset`, `node`, `resource` or `property`
+ * A function passed to `Node.visit` or exported as a user-script visitor
+ *
+ * @param node - The node or property supplied for this visit
+ * @returns A visitor result, which may control further traversal
  */
 export type Visitor<N extends Node = Node> = (node: N) => unknown;
 
 /**
- * `before(settings)` / `after(settings)` exported by a user script
+ * A user-script hook invoked before or after processing
+ *
+ * @param settings - The active scan configuration
+ * @returns The hook result
  */
 export type LifecycleHook = (settings: Settings) => unknown;
 
 /**
- * Anything a user script exports for the runner; the runner dispatches by function *name*
+ * A supported visitor or lifecycle function exported by a user script
  */
 export type ProcessorFunction = Visitor | LifecycleHook;
 
@@ -90,13 +150,37 @@ export type ProcessorFunction = Visitor | LifecycleHook;
  * Shape of a user script module. Dispatch is by function *name*: `export { foo as page }` is not recognised
  */
 export interface UserScript<N extends Node = Node> {
+    /**
+     * Configuration for the scan performed by this script
+     */
     settings: Settings;
+    /**
+     * Optional hook called once before item processing begins
+     */
     before?: LifecycleHook;
+    /**
+     * Optional hook called once after item processing finishes
+     */
     after?: LifecycleHook;
+    /**
+     * Optional visitor called for each page item
+     */
     page?: Visitor<N>;
+    /**
+     * Optional visitor called for each asset item
+     */
     asset?: Visitor<N>;
+    /**
+     * Optional visitor called for each non-property node
+     */
     node?: Visitor<N>;
+    /**
+     * Optional visitor called for each resource node
+     */
     resource?: Visitor<N>;
+    /**
+     * Optional visitor called for each property node
+     */
     property?: Visitor<N>;
 }
 
@@ -105,28 +189,62 @@ export interface UserScript<N extends Node = Node> {
    ------- */
 
 /**
- * Item paths grouped by the root they were listed under
+ * Item paths indexed by the root path under which they were discovered
  */
 export type Listing = Record<string, string[]>;
 
+/**
+ * Results of the authentication and endpoint capability probes
+ */
 export interface Capabilities {
+    /**
+     * Whether the instance accepted the current authentication
+     */
     authenticated: boolean;
+    /**
+     * Whether the QueryBuilder endpoint responded to its capability probe
+     */
     querybuilder?: boolean;
+    /**
+     * Whether the CRXDE endpoint responded to its capability probe
+     */
     crxde?: boolean;
 }
 
+/**
+ * Formatting options for `Node.getValue`
+ */
 export interface GetValueOptions {
+    /**
+     * Whether to replace `<` and `>` with HTML entities in string values
+     */
     escapeHtml?: boolean;
+    /**
+     * Pattern to highlight in string values; strings are used as case-insensitive regular-expression sources
+     */
     highlight?: string | RegExp;
     /**
-     * A tag name (`code`) or a tag template (`<code class="x"></code>`)
+     * HTML tag name or opening-and-closing tag template used to wrap string values
      */
     wrapIn?: string;
 }
 
+/**
+ * Filters and bounds for reference and referrer graph traversal
+ */
 export interface ReferenceOptions {
+    /**
+     * Predicate a referenced node must pass to be included in the results
+     */
     filter?: (node: Node) => unknown;
+    /**
+     * Maximum number of link hops to traverse; direct links have depth 1, omitted or negative values are unlimited, and
+     * zero excludes all references
+     */
     maxDepth?: number;
+    /**
+     * Maximum number of matching nodes to return; omitted or non-positive values are unlimited
+     */
     maxResults?: number;
 }
 
@@ -134,10 +252,28 @@ export interface ReferenceOptions {
    Logging
    ------- */
 
+/**
+ * Optional progress values supplied to the console progress reporter
+ */
 export interface ProgressOptions {
+    /**
+     * Number of items processed so far
+     */
     current?: number;
+    /**
+     * Total number of items, when known
+     */
     total?: number;
+    /**
+     * Elapsed time in the reporter's display format
+     */
     time?: string;
+    /**
+     * Processing rate in the reporter's display format
+     */
     rate?: string;
+    /**
+     * Estimated total duration in the reporter's display format, when available
+     */
     overall?: string;
 }
