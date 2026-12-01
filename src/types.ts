@@ -194,6 +194,24 @@ export interface UserScript<N extends Node = Node> {
 export type Listing = Record<string, string[]>;
 
 /**
+ * The response of `fetchSync`: the body is already read, so `text()` and `json()` return their results directly
+ */
+export interface SyncResponse {
+    readonly ok: boolean;
+    readonly status: number;
+    readonly statusText: string;
+    readonly url: string;
+    /**
+     * Whether the request was redirected
+     */
+    readonly redirected: boolean;
+    readonly headers: Headers;
+    text(): string;
+    json(): unknown;
+    arrayBuffer(): ArrayBuffer;
+}
+
+/**
  * Results of the authentication and endpoint capability probes
  */
 export interface Capabilities {

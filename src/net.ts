@@ -1,35 +1,21 @@
-import { fetch as undiciFetch, request as undiciRequest, ProxyAgent } from 'undici';
+import { request as undiciRequest } from 'undici';
 import type { Dispatcher, Response } from 'undici';
-import syncFetch from 'sync-fetch';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import * as log from './log/log.ts';
+import { fetchBlocking, fetchWithPolicy, proxyAgent, requestPolicy } from './net-transport.ts';
 import { sso } from './sso.ts';
 import * as storage from './storage.ts';
 import { TaskQueue } from './task.ts';
-import type { Capabilities, Settings } from './types.ts';
+import type { Capabilities, Settings, SyncResponse } from './types.ts';
 import { activeSettings } from './user.ts';
 import { errorMessage, isObject, isString, trimUrl } from './utils.ts';
+
+export { requestPolicy };
 
 const AUTH_TIMEOUT_MS = 10000;
 const COOKIE_PREFIX = 'login-token=';
 const SIGN_IN_ATTEMPTS = 2;
-const MAX_RETRY_DELAY_MS = 30000;
-const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
-
-/**
- * How GET requests treat slow servers and transient failures. Internal: not a user setting.
- * `timeoutMs`: a request that gets no complete response within this time fails (or is retried).
- * `retries`: how many times a timeout, a network error, a 429 or a 5xx response is retried.
- * `baseDelayMs`: the wait before the first retry; it doubles each time, plus a random jitter of up to half of it
- */
-export const requestPolicy = {
-    timeoutMs: 60000,
-    retries: 2,
-    baseDelayMs: 500,
-};
-
 let cookie: string | null = null;
 /**
  * True when the cookie came from the browser sign-in, so a rejected session can be renewed the same way
@@ -133,69 +119,17 @@ export async function fetch(url: string): Promise<Response | undefined> {
     return retry;
 }
 
-let sharedProxyAgent: { uri: string; agent: ProxyAgent } | undefined;
-
-/**
- * One agent per run, so that connections to the proxy are pooled and reused instead of opened per request
- */
-function proxyAgent(uri: string): ProxyAgent {
-    if (sharedProxyAgent?.uri !== uri) {
-        sharedProxyAgent = { uri, agent: new ProxyAgent({ uri }) };
-    }
-    return sharedProxyAgent.agent;
-}
-
 async function rawFetch(url: string, sessionCookie: string | null): Promise<Response | undefined> {
-    const settings = activeSettings();
-    for (let attempt = 0; ; attempt++) {
-        const requestArgs: NonNullable<Parameters<typeof undiciFetch>[1]> = {
-            method: 'GET',
-            headers: sessionCookie ? { Cookie: sessionCookie } : {},
-            signal: AbortSignal.timeout(requestPolicy.timeoutMs),
-        };
-        if (settings.proxy) {
-            requestArgs.dispatcher = proxyAgent(settings.proxy);
-        }
-        let response: Response | undefined;
-        let failure: unknown;
-        try {
-            response = await undiciFetch(url, requestArgs);
-        } catch (e) {
-            failure = e;
-        }
-        const transient = response ? RETRYABLE_STATUSES.has(response.status) : true;
-        if (!transient || attempt >= requestPolicy.retries) {
-            if (!response) {
-                log.error(`Error connecting to ${url}: ${describeFailure(failure)}`);
-            }
-            return response;
-        }
-        const delay = retryDelay(attempt, response);
-        log.debug(
-            `Retrying ${url} in ${delay} ms (${response ? `status ${response.status}` : describeFailure(failure)})`,
-        );
-        await response?.body?.cancel();
-        await sleep(delay);
+    const outcome = await fetchWithPolicy(url, {
+        cookie: sessionCookie,
+        proxy: activeSettings().proxy,
+        onRetry: (delay, reason) => log.debug(`Retrying ${url} in ${delay} ms (${reason})`),
+    });
+    if (outcome.failure !== undefined) {
+        log.error(`Error connecting to ${url}: ${outcome.failure}`);
+        return undefined;
     }
-}
-
-function describeFailure(failure: unknown): string {
-    if (failure instanceof Error && failure.name === 'TimeoutError') {
-        return `no complete response within ${requestPolicy.timeoutMs / 1000} s`;
-    }
-    return errorMessage(failure);
-}
-
-/**
- * Waits for the server's `Retry-After` (seconds) when it gives one, otherwise backs off exponentially with jitter
- */
-function retryDelay(attempt: number, response: Response | undefined): number {
-    const retryAfter = Number(response?.headers.get('retry-after'));
-    if (response?.headers.has('retry-after') && Number.isFinite(retryAfter) && retryAfter >= 0) {
-        return Math.min(retryAfter * 1000, MAX_RETRY_DELAY_MS);
-    }
-    const base = requestPolicy.baseDelayMs * 2 ** attempt;
-    return Math.min(base + Math.floor(Math.random() * (base / 2)), MAX_RETRY_DELAY_MS);
+    return outcome.response;
 }
 
 /**
@@ -206,22 +140,23 @@ function isRejected(response: Response): boolean {
 }
 
 /**
- * Downloads a URL synchronously (the whole process waits), with a GET request that carries the session cookie. It
- * is meant for scripts that need a value inside a non-async `page()` or `node()` function, and should be used
- * sparingly because it blocks all parallel work. It ignores `settings.proxy` and cannot renew an expired SSO
- * session. Network failures are logged, not thrown
+ * Downloads a URL synchronously (the calling thread waits), with a GET request that carries the session cookie and
+ * goes through `settings.proxy`, with the same timeout and retries as `fetch`. It is meant for scripts that need a
+ * value inside a non-async function, and should be used sparingly because nothing else in the process, including
+ * the downloads in progress, advances while it waits. It cannot renew an expired SSO session: a rejected session
+ * comes back as a 401 response. Network failures are logged, not thrown
  *
  * @param url - The absolute URL, usually built with `getResourceUrl()`
  * @returns A response whose `json()` and `text()` return their results directly (no `await` is needed), or `null`
  * when the server could not be reached
  */
-export function fetchSync(url: string): ReturnType<typeof syncFetch> | null {
-    try {
-        return syncFetch(url, { method: 'GET', headers: requestHeaders() });
-    } catch (e) {
-        log.error(`Error connecting to ${url}: ${errorMessage(e)}`);
+export function fetchSync(url: string): SyncResponse | null {
+    const outcome = fetchBlocking(url, { cookie, proxy: activeSettings().proxy });
+    if (outcome.failure !== undefined) {
+        log.error(`Error connecting to ${url}: ${outcome.failure}`);
         return null;
     }
+    return outcome.response;
 }
 
 /**
@@ -239,10 +174,6 @@ export function getResourceUrl(path: string): string {
         return `${trimUrl(settings.url)}${path}`;
     }
     return `${trimUrl(settings.url)}${roots[0] ?? ''}${path.startsWith('/') ? '' : '/'}${path}`;
-}
-
-function requestHeaders(): Record<string, string> {
-    return cookie ? { Cookie: cookie } : {};
 }
 
 /* ----------------------

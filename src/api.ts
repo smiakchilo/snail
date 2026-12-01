@@ -26,6 +26,7 @@ export type {
     ReportFormat,
     Settings,
     Span,
+    SyncResponse,
     UserScript,
     Visitor,
 } from './types.ts';
