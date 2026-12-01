@@ -199,16 +199,15 @@ export class Processor {
         } else {
             try {
                 raw = await this.download(item);
-                if (isObject(raw) && raw['_error']) {
-                    throw new Error(errorMessage(raw['_error']));
-                }
-                if (!isValidJcrObject(raw)) {
-                    // noinspection ExceptionCaughtLocallyJS
-                    throw new Error(`Error processing ${item}: Not a valid JCR object`);
-                }
             } catch (e) {
                 onError(item, e);
                 return;
+            }
+            if (isObject(raw) && raw['_error']) {
+                return onError(item, new Error(errorMessage(raw['_error'])));
+            }
+            if (!isValidJcrObject(raw)) {
+                return onError(item, new Error(`Error processing ${item}: Not a valid JCR object`));
             }
             store(item, cacheOptions, raw);
         }
