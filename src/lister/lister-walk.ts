@@ -1,4 +1,4 @@
-import { Lister } from './lister.ts';
+import { Lister, isAssetRoot } from './lister.ts';
 import * as log from '../log/log.ts';
 import * as net from '../net.ts';
 import { TaskQueue } from '../task.ts';
@@ -8,14 +8,50 @@ import { errorMessage, isObject } from '../utils.ts';
 interface TreeNode {
     path: string;
     children: TreeNode[];
+    /**
+     * Whether the path is an item (page or asset) of the result; folders are only walked through
+     */
+    item: boolean;
     _error?: string;
 }
+
+interface ChildKind {
+    item: boolean;
+    descend: boolean;
+}
+
+/**
+ * What a walk looks for: pages (the root is always an item), or assets under folders (the root is an item only if
+ * it is itself an asset)
+ */
+interface Strategy {
+    rootIsItem: boolean;
+    classify: (child: unknown) => ChildKind | undefined;
+}
+
+const PAGES: Strategy = {
+    rootIsItem: true,
+    classify: (child) => (primaryType(child) === 'cq:Page' ? { item: true, descend: true } : undefined),
+};
+
+const ASSETS: Strategy = {
+    rootIsItem: false,
+    classify: (child) => {
+        const type = primaryType(child);
+        if (type === 'dam:Asset') {
+            // An asset has no children to list, so it is not fetched at all
+            return { item: true, descend: false };
+        }
+        return type === 'sling:Folder' || type === 'sling:OrderedFolder' ? { item: false, descend: true } : undefined;
+    },
+};
 
 export class WalkingLister extends Lister {
     override async prepareList(path: string): Promise<string[]> {
         const timer = new Timer();
         const effectivePath = this.effectivePath(path);
-        const tree = await getTree(effectivePath, this.settings.maxParallel, timer);
+        const strategy = isAssetRoot(effectivePath) ? ASSETS : PAGES;
+        const tree = await getTree(effectivePath, this.settings.maxParallel, timer, strategy);
         const errorCount = getErrorCount(tree);
         if (errorCount > 0) {
             log.debug(`There were ${errorCount} failed resources(-s)`);
@@ -24,24 +60,26 @@ export class WalkingLister extends Lister {
     }
 }
 
-async function getTree(root: string, maxParallelTasks: number, timer: Timer): Promise<TreeNode> {
-    const resourceTree: TreeNode = { path: root, children: [] };
+async function getTree(root: string, maxParallelTasks: number, timer: Timer, strategy: Strategy): Promise<TreeNode> {
+    const resourceTree: TreeNode = { path: root, children: [], item: strategy.rootIsItem };
     const taskQueue = new TaskQueue(maxParallelTasks);
 
     const onStart = (path: string): void => {
         log.progress('Preparing list', `Fetching from ${path}`, { time: timer.elapsed() });
     };
-    const onSuccess = (node: TreeNode, childPaths: string[]): void => {
-        for (const childPath of childPaths) {
-            const childNode: TreeNode = { path: childPath, children: [] };
+    const onSuccess = (node: TreeNode, children: Array<{ path: string } & ChildKind>): void => {
+        for (const child of children) {
+            const childNode: TreeNode = { path: child.path, children: [], item: child.item };
             node.children.push(childNode);
-            taskQueue.submit(() => getChildren(childNode, onStart, onSuccess, onError));
+            if (child.descend) {
+                taskQueue.submit(() => getChildren(childNode, strategy, onStart, onSuccess, onError));
+            }
         }
     };
     const onError = (node: TreeNode, error: unknown): void => {
         node._error = errorMessage(error);
     };
-    taskQueue.submit(() => getChildren(resourceTree, onStart, onSuccess, onError));
+    taskQueue.submit(() => getChildren(resourceTree, strategy, onStart, onSuccess, onError));
 
     await taskQueue.completed();
     return resourceTree;
@@ -49,21 +87,22 @@ async function getTree(root: string, maxParallelTasks: number, timer: Timer): Pr
 
 async function getChildren(
     node: TreeNode,
+    strategy: Strategy,
     onStart: (path: string) => void,
-    onSuccess: (node: TreeNode, childPaths: string[]) => void,
+    onSuccess: (node: TreeNode, children: Array<{ path: string } & ChildKind>) => void,
     onError: (node: TreeNode, error: unknown) => void,
-): Promise<string[]> {
+): Promise<void> {
     onStart(node.path);
     const url = net.getResourceUrl(node.path) + '.1.json?nojcrcontent=true';
     const response = await net.fetch(url);
     if (!response) {
         onError(node, 'No response');
-        return [];
+        return;
     }
     if (!response.ok) {
         log.error(`Error fetching from ${node.path}: Response status ${response.status}`);
         onError(node, response.status);
-        return [];
+        return;
     }
     let json: unknown;
     try {
@@ -71,22 +110,31 @@ async function getChildren(
     } catch (e) {
         log.error(`Error parsing ${node.path}:`, errorMessage(e));
         onError(node, e);
-        return [];
+        return;
     }
     if (!isObject(json)) {
         log.error(`Error parsing ${node.path}: Unexpected response`);
         onError(node, 'Unexpected response');
-        return [];
+        return;
     }
-    const childPaths = Object.keys(json)
-        .filter((key) => isContentRoot(json[key]))
-        .map((key) => node.path + '/' + key);
-    onSuccess(node, childPaths);
-    return childPaths;
+    // The node reports its own type, which decides whether a root that is not a page is an item (an asset)
+    if (!strategy.rootIsItem && primaryType(json) === 'dam:Asset') {
+        node.item = true;
+    }
+    const children: Array<{ path: string } & ChildKind> = [];
+    for (const [key, value] of Object.entries(json)) {
+        const kind = strategy.classify(value);
+        if (kind) {
+            children.push({ path: node.path + '/' + key, ...kind });
+        }
+    }
+    onSuccess(node, children);
 }
 
 function flattenTree(tree: TreeNode, acc: string[] = []): string[] {
-    acc.push(tree.path);
+    if (tree.item) {
+        acc.push(tree.path);
+    }
     for (const child of tree.children.sort((a, b) => a.path.localeCompare(b.path))) {
         flattenTree(child, acc);
     }
@@ -101,6 +149,6 @@ function getErrorCount(tree: TreeNode): number {
     return count;
 }
 
-function isContentRoot(node: unknown): boolean {
-    return isObject(node) && node['jcr:primaryType'] === 'cq:Page';
+function primaryType(node: unknown): unknown {
+    return isObject(node) ? node['jcr:primaryType'] : undefined;
 }

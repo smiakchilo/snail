@@ -4,11 +4,7 @@ import { isObject, trimUrl } from '../utils.ts';
 
 export class CrxWalkingProcessor extends Processor {
     override async download(path: string): Promise<unknown> {
-        const url =
-            trimUrl(this.settings.url) +
-            '/crx/server/crx.default/jcr%3aroot' +
-            path +
-            '/jcr%3Acontent.-1.json';
+        const url = trimUrl(this.settings.url) + '/crx/server/crx.default/jcr%3aroot' + path + '/jcr%3Acontent.-1.json';
         const response = await net.fetch(url);
         if (!response) {
             throw new Error(`Error fetching content from ${path}: No response`);

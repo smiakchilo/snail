@@ -5,6 +5,7 @@ import * as path from 'path';
 import { CrxLister } from './lister/lister-crx.ts';
 import { WalkingLister } from './lister/lister-walk.ts';
 import type { Lister } from './lister/lister.ts';
+import { parseArguments } from './cli.ts';
 import * as log from './log/log.ts';
 import * as net from './net.ts';
 import { CacheProcessor } from './processor/processor-cache.ts';
@@ -17,7 +18,13 @@ import { readUserData } from './user.ts';
 import { errorMessage, isString } from './utils.ts';
 
 (async function app(script?: string): Promise<void> {
-    const userData = await readUserData(script || process.argv[2]);
+    const cli = parseArguments(process.argv.slice(2));
+    if (cli.unknown.length > 0) {
+        log.error(`Unknown option(s): ${cli.unknown.join(', ')}. The only supported option is --no-open`);
+        process.exitCode = 1;
+        return;
+    }
+    const userData = await readUserData(script || cli.script);
     if (!userData) {
         return;
     }
@@ -80,8 +87,15 @@ import { errorMessage, isString } from './utils.ts';
     const logPath = await log.finalize();
     log.debug(`\nLog saved to ${logPath.join(', ')}`);
 
-    await open(logPath[0] as string);
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+    if (cli.open) {
+        await open(logPath[0] as string);
+    } else {
+        logPath.forEach((file) => console.log(file));
+    }
+    // A split HTML report has write streams that are not awaited (KI-30), so a run that produced one still waits
+    if (cli.open || logPath.length > 1) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
     process.exit(0);
 })().catch((error: unknown) => {
     console.error(`Fatal error: ${errorMessage(error)}`);

@@ -1,4 +1,4 @@
-import { Lister } from './lister.ts';
+import { Lister, isAssetRoot } from './lister.ts';
 import * as log from '../log/log.ts';
 import { fetch } from '../net.ts';
 import { errorMessage, isObject, isString, trimUrl } from '../utils.ts';
@@ -44,8 +44,5 @@ async function prepareListInternal(server: string, path: string): Promise<string
 }
 
 function getType(path: string): string {
-    if (path.startsWith('/content/dam')) {
-        return 'dam:Asset';
-    }
-    return 'cq:Page';
+    return isAssetRoot(path) ? 'dam:Asset' : 'cq:Page';
 }

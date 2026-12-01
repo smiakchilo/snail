@@ -5,6 +5,13 @@ import type { Listing, Settings } from '../types.ts';
 import { activeSettings } from '../user.ts';
 import { isString } from '../utils.ts';
 
+/**
+ * Whether the items under the root are DAM assets rather than pages. Both listers use this rule
+ */
+export function isAssetRoot(path: string): boolean {
+    return path.startsWith('/content/dam');
+}
+
 export class Lister {
     readonly settings: Settings;
 
