@@ -54,7 +54,7 @@ export class WalkingLister extends Lister {
         const tree = await getTree(effectivePath, this.settings.maxParallel, timer, strategy);
         const errorCount = getErrorCount(tree);
         if (errorCount > 0) {
-            log.debug(`There were ${errorCount} failed resources(-s)`);
+            throw new Error(`Error listing ${effectivePath}: ${errorCount} failed resource(-s); list not cached`);
         }
         return flattenTree(tree);
     }
@@ -96,6 +96,7 @@ async function getChildren(
     const url = net.getResourceUrl(node.path) + '.1.json?nojcrcontent=true';
     const response = await net.fetch(url);
     if (!response) {
+        log.error(`Error fetching from ${node.path}: No response`);
         onError(node, 'No response');
         return;
     }
@@ -112,7 +113,7 @@ async function getChildren(
         onError(node, e);
         return;
     }
-    if (!isObject(json)) {
+    if (!isObject(json) || typeof primaryType(json) !== 'string' || !primaryType(json) || json['_error']) {
         log.error(`Error parsing ${node.path}: Unexpected response`);
         onError(node, 'Unexpected response');
         return;

@@ -3,7 +3,7 @@ import { Node, visitForItem } from './node.ts';
 import referenceManager from './reference-manager.ts';
 import * as storage from '../storage.ts';
 import { TaskQueue } from '../task.ts';
-import { isNewerThan, Timer } from '../time.ts';
+import { Timer } from '../time.ts';
 import type {
     JcrObject,
     LifecycleHook,
@@ -11,6 +11,7 @@ import type {
     ProcessorFunction,
     ProgressOptions,
     Settings,
+    Span,
     Visitor,
 } from '../types.ts';
 import { activeSettings } from '../user.ts';
@@ -32,6 +33,7 @@ const REFERENCE_CALL_PATTERN = new RegExp(`\\.\\s*(?:${REFERENCE_MANAGER_METHODS
 export interface CacheOptions {
     enabled: boolean;
     root: string;
+    maxAge?: Span | false;
 }
 
 export interface ItemSet {
@@ -136,27 +138,8 @@ export class Processor {
         const cacheOptions: CacheOptions = {
             enabled: !!this.settings.cacheResourceContent,
             root: 'cache/' + new URL(this.settings.url).hostname,
+            maxAge: this.settings.cacheResourceContent,
         };
-        let cacheWasVoided = false;
-        const scanningRoot = cacheOptions.root + itemSet.root;
-        const storageInstance = storage.instance();
-
-        if (cacheOptions.enabled) {
-            const cacheIsFresh = isNewerThan(
-                storageInstance.getTimestamp(scanningRoot),
-                this.settings.cacheResourceContent,
-            );
-            if (cacheIsFresh) {
-                log.debug(`Using cached content from ${storageInstance.getName(cacheOptions.root)}`);
-            } else {
-                await log.withSpinner(
-                    async () => await storageInstance.removeAsync(scanningRoot),
-                    `Cache at ${storageInstance.getName(scanningRoot)} is outdated. Cleaning up...`,
-                );
-                log.debug(`Cleaned up cache at ${storageInstance.getName(scanningRoot)}`);
-                cacheWasVoided = true;
-            }
-        }
 
         const taskQueue = new TaskQueue(this.settings.maxParallel);
         for (const item of itemSet.list) {
@@ -165,11 +148,6 @@ export class Processor {
             });
         }
         await taskQueue.completed();
-
-        if (cacheOptions.enabled && cacheWasVoided) {
-            // Update timestamp in the '%USERFOLDER%/.snail/cache/<hostname>/<scan>/<root>' folder
-            storage.instance().updateTimestamp(scanningRoot);
-        }
     }
 
     async processItem(
@@ -202,13 +180,15 @@ export class Processor {
         } else {
             try {
                 raw = await this.download(item);
+                if (isObject(raw) && raw['_error']) {
+                    throw new Error(errorMessage(raw['_error']));
+                }
                 if (!isValidJcrObject(raw)) {
                     // noinspection ExceptionCaughtLocallyJS
                     throw new Error(`Error processing ${item}: Not a valid JCR object`);
                 }
             } catch (e) {
                 onError(item, e);
-                store(item, cacheOptions, { _error: errorMessage(e) });
                 return;
             }
             store(item, cacheOptions, raw);
@@ -240,7 +220,7 @@ export class Processor {
    --------------- */
 
 function isValidJcrObject(content: unknown): content is JcrObject {
-    return isObject(content) && !!content['jcr:primaryType'];
+    return isObject(content) && typeof content['jcr:primaryType'] === 'string' && !!content['jcr:primaryType'];
 }
 
 function readFromCache(path: string, cacheOptions: CacheOptions): unknown {
@@ -248,7 +228,12 @@ function readFromCache(path: string, cacheOptions: CacheOptions): unknown {
         return null;
     }
     const cacheKey = cacheOptions.root + path + '/content.json';
-    return storage.instance().get(cacheKey);
+    const cached = storage.instance().get(cacheKey, cacheOptions.maxAge);
+    // Online runs retry legacy error/invalid entries; offline scans must never fall through to a download
+    if (cacheOptions.maxAge && (!isValidJcrObject(cached) || cached['_error'])) {
+        return null;
+    }
+    return cached;
 }
 
 function store(path: string, cacheOptions: CacheOptions, content: unknown): void {

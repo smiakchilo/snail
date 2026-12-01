@@ -61,9 +61,9 @@ test('T-LISTER-WALK-ASSETS: under /content/dam assets are listed, folders are tr
     );
 });
 
-test('T-LISTER-WALK-ASSETS: a root that is itself an asset is listed; a missing root lists nothing', async () => {
+test('T-LISTER-WALK-ASSETS: a root that is itself an asset is listed; a missing root rejects the listing', async () => {
     assert.deepEqual(await new WalkingLister().prepareList('/content/dam/top.jpg'), ['/content/dam/top.jpg']);
-    assert.deepEqual(await new WalkingLister().prepareList('/content/dam/missing'), []);
+    await assert.rejects(new WalkingLister().prepareList('/content/dam/missing'), /Error listing.*1 failed/);
 });
 
 test('pages outside the DAM are listed as before: the root and every nested cq:Page', async () => {

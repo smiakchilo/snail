@@ -23,6 +23,8 @@ const s = require('node:http').createServer((req, res) => {
         if (req.url === '/__seen') return res.end(JSON.stringify(seen));
         seen.push({ method: req.method, url: req.url, cookie: req.headers.cookie || null, body: Buffer.concat(chunks).toString('utf8') });
         if (req.method === 'POST') res.setHeader('Set-Cookie', ['other=1; Path=/', 'login-token=abc123; Path=/']);
+        else if (req.url === '/content/test.1.json?nojcrcontent=true') return res.end(JSON.stringify({ 'jcr:primaryType': 'cq:Page' }));
+        else if (req.url === '/content/test/_jcr_content.-1.json?nojcrcontent=true') return res.end(JSON.stringify({ 'jcr:primaryType': 'cq:PageContent' }));
         else res.statusCode = 404;
         res.end();
     });

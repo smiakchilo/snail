@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load } from './helpers.ts';
 
-// Defects that the type checker exposed during the TypeScript migration (see docs/KNOWN-ISSUES.md)
+// Defects that the type checker exposed during the TypeScript migration (see docs/BACKLOG.md)
 const { Node } = await load<typeof import('../src/processor/node.ts')>('processor/node');
 const rm = await load<typeof import('../src/processor/reference-manager.ts')>('processor/reference-manager');
 const asset = new Node('/content/dam/a.png', {
