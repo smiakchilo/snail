@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createWorkspace, load, srcUrl } from './helpers.ts';
 
-// A reference call that the source-text check cannot see works once `references: true` is set (KI-17)
+// `references: true` switches the graph on from the first item, so no item has to be re-read (KI-17)
 const ws = createWorkspace();
 const host = 'fixture.local';
 
@@ -31,7 +31,7 @@ export async function page(src) {
 `,
 );
 
-test('references: true enables the graph for calls the source check does not detect', async () => {
+test('references: true enables the graph from the start, also for computed method names', async () => {
     const log = await load<typeof import('../src/log/log.ts')>('log/log');
     const { readUserData } = await load<typeof import('../src/user.ts')>('user');
     const { CacheProcessor } =

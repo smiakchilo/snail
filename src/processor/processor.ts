@@ -18,19 +18,6 @@ import type {
 import { activeSettings } from '../user.ts';
 import { errorMessage, getFunctionName, isFunction, isObject } from '../utils.ts';
 
-const REFERENCE_MANAGER_METHODS = [
-    'findReference',
-    'findReferences',
-    'findReferrer',
-    'findReferrers',
-    'listReferences',
-    'listReferrers',
-];
-
-// Tolerates whitespace between the method name and the parenthesis: type stripping turns type arguments
-// (`node.findReferences<Foo>(...)`) into blanks
-const REFERENCE_CALL_PATTERN = new RegExp(`\\.\\s*(?:${REFERENCE_MANAGER_METHODS.join('|')})\\s*\\(`);
-
 export interface CacheOptions {
     enabled: boolean;
     root: string;
@@ -48,6 +35,8 @@ export type OnError = (path: string, error: unknown) => unknown;
 
 export class Processor {
     readonly settings: Settings;
+    // Set when the scan must stop early; items not yet started are skipped and `process` rejects with it
+    private stopError: Error | undefined;
 
     constructor() {
         this.settings = activeSettings();
@@ -67,8 +56,13 @@ export class Processor {
         }
 
         const timer = new Timer();
-        const usesRefManager = this.settings.references === true || needsReferenceManager(processors);
-        referenceManager().begin(usesRefManager);
+        this.stopError = undefined;
+        // Without `references: true` the graph is switched on by the first reference query, however the script
+        // reaches it; the items loaded before that moment are then re-read from the content cache
+        const loadedBeforeReferences: string[] = [];
+        referenceManager().begin(this.settings.references === true, (path) =>
+            this.allowLateReferences(path, loadedBeforeReferences.length),
+        );
 
         let traversedCount = 0;
         let failedCount = 0;
@@ -93,12 +87,11 @@ export class Processor {
         };
         const onLoaded: OnLoaded = (path, content) => {
             traversedCount++;
-            const node = new (this.settings.model || Node)(path, {
-                'jcr:primaryType': Node.guessType(path.replace(/\/jcr:content$/i, ''), content),
-                'jcr:content': content,
-            });
-            if (usesRefManager) {
+            const node = this.createItemNode(path, content);
+            if (referenceManager().isEnabled()) {
                 referenceManager().checkIn(node);
+            } else {
+                loadedBeforeReferences.push(path);
             }
             // Lifecycle hooks (`before`/`after`) are in the list too; traversal ignores them because it dispatches by name
             return visitForItem(node, (error) => onError(path, error), ...(processors as Array<Visitor | undefined>));
@@ -118,12 +111,19 @@ export class Processor {
                 log.debug(`\nProcessing ${root}`);
             }
             await this.processItems({ root, list }, onStart, onLoaded, onError);
+            if (this.stopError) {
+                break;
+            }
+        }
+        if (this.stopError) {
+            throw this.stopError;
         }
 
         log.debug('Finalizing callbacks');
-        if (usesRefManager) {
-            referenceManager().finalize();
+        if (referenceManager().isEnabled() && loadedBeforeReferences.length > 0) {
+            await this.checkInFromCache(loadedBeforeReferences);
         }
+        referenceManager().finalize();
         await Node.completeVisitors();
 
         const afterProcessor = findLifecycleHook(processors, 'after');
@@ -138,12 +138,26 @@ export class Processor {
         }
     }
 
-    async processItems(itemSet: ItemSet, onStart: OnStart, onLoaded: OnLoaded, onError: OnError): Promise<void> {
-        const cacheOptions: CacheOptions = {
+    /**
+     * Where and how item content is cached during this scan
+     */
+    protected contentCacheOptions(): CacheOptions {
+        return {
             enabled: !!this.settings.cacheResourceContent,
             root: 'cache/' + new URL(this.settings.url).hostname,
             maxAge: this.settings.cacheResourceContent,
         };
+    }
+
+    /**
+     * Whether the scan has been stopped; implementations stop starting new items
+     */
+    protected isStopped(): boolean {
+        return !!this.stopError;
+    }
+
+    async processItems(itemSet: ItemSet, onStart: OnStart, onLoaded: OnLoaded, onError: OnError): Promise<void> {
+        const cacheOptions = this.contentCacheOptions();
 
         const taskQueue = new TaskQueue(this.settings.maxParallel);
         for (const item of itemSet.list) {
@@ -176,6 +190,9 @@ export class Processor {
         onLoaded: OnLoaded,
         onError: OnError,
     ): Promise<unknown> {
+        if (this.stopError) {
+            return;
+        }
         try {
             return await this.processItemContent(item, cacheOptions, onStart, onLoaded, onError);
         } catch (error) {
@@ -238,6 +255,61 @@ export class Processor {
     async download(_path: string): Promise<unknown> {
         throw new Error('Must implement in a subclass');
     }
+
+    private createItemNode(path: string, content: JcrObject): Node {
+        return new (this.settings.model || Node)(path, {
+            'jcr:primaryType': Node.guessType(path.replace(/\/jcr:content$/i, ''), content),
+            'jcr:content': content,
+        });
+    }
+
+    // Called on the first reference query when the graph was off; refusing stops the scan
+    private allowLateReferences(path: string, loadedCount: number): void {
+        if (this.stopError) {
+            throw this.stopError;
+        }
+        if (this.contentCacheOptions().enabled) {
+            return;
+        }
+        this.stopError = new Error(
+            `The first reference query (${path}) came after ${loadedCount} item(-s) had been loaded, and the ` +
+                'content cache is off, so those items cannot be added to the reference graph. Set ' +
+                '`references: true` or `cacheResourceContent` in the settings and run again',
+        );
+        throw this.stopError;
+    }
+
+    // Adds the items loaded before the graph was switched on, reading them again from the content cache
+    private async checkInFromCache(paths: string[]): Promise<void> {
+        const { root } = this.contentCacheOptions();
+        const missing: string[] = [];
+        const taskQueue = new TaskQueue(this.settings.maxParallel || 1);
+        for (const path of paths) {
+            taskQueue.submit(async () => {
+                try {
+                    const raw = await storage.instance().getAsync(root + path + '/content.json');
+                    const content =
+                        isValidJcrObject(raw) && !raw['_error'] && this.settings.preprocessor
+                            ? await this.settings.preprocessor(path, raw)
+                            : raw;
+                    if (isValidJcrObject(content) && !content['_error']) {
+                        referenceManager().checkIn(this.createItemNode(path, content));
+                        return;
+                    }
+                } catch {
+                    // Reported below together with the other items that could not be read
+                }
+                missing.push(path);
+            });
+        }
+        await taskQueue.completed();
+        if (missing.length > 0) {
+            log.warn(
+                `${missing.length} item(-s) could not be re-read from the content cache and are missing from the ` +
+                    `reference graph: ${missing.join(', ')}`,
+            );
+        }
+    }
 }
 
 /* ---------------
@@ -280,8 +352,4 @@ function findLifecycleHook(
 ): LifecycleHook | undefined {
     return processors.find((processor) => isFunction(processor) && getFunctionName(processor) === name) as
         LifecycleHook | undefined;
-}
-
-function needsReferenceManager(processors: Array<ProcessorFunction | undefined>): boolean {
-    return processors.some((processor) => !!processor && REFERENCE_CALL_PATTERN.test(processor.toString()));
 }

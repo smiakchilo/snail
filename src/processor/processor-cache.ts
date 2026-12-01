@@ -13,17 +13,14 @@ export class CacheProcessor extends Processor {
         onLoaded: OnLoaded,
         onError: OnError,
     ): Promise<void> {
-        const cacheOptions: CacheOptions = {
-            enabled: true,
-            root: 'cache/' + new URL(this.settings.url).hostname,
-        };
+        const cacheOptions = this.contentCacheOptions();
         const items = (
             await listCachedItems(path.join(storage.instance().dir, cacheOptions.root, itemSet.root), cacheOptions.root)
         ).filter((item) => !this.isExcluded(item));
         // Files are read ahead in parallel, while items still reach the script one at a time and in directory order
         const readAhead = Math.max(1, this.settings.maxParallel || 1);
         let prefetchedCount = 0;
-        for (let i = 0; i < items.length; i++) {
+        for (let i = 0; i < items.length && !this.isStopped(); i++) {
             for (; prefetchedCount < Math.min(i + 1 + readAhead, items.length); prefetchedCount++) {
                 const item = items[prefetchedCount] as string;
                 const read = super.readCached(item, cacheOptions);
@@ -33,6 +30,11 @@ export class CacheProcessor extends Processor {
             }
             await this.processItem(items[i] as string, cacheOptions, onStart, onLoaded, onError);
         }
+    }
+
+    // An offline scan reads every item from the cache, whatever `cacheResourceContent` says
+    protected override contentCacheOptions(): CacheOptions {
+        return { enabled: true, root: 'cache/' + new URL(this.settings.url).hostname };
     }
 
     protected override readCached(item: string, cacheOptions: CacheOptions): Promise<unknown> {

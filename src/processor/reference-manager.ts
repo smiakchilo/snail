@@ -18,20 +18,36 @@ export default function instance(): ReferenceManager {
     return referenceManager;
 }
 
+/**
+ * Called on the first reference query of a scan that started with the graph off. It throws to refuse the switch
+ */
+export type ActivationHook = (path: string) => void;
+
 class ReferenceManager {
     callbacks: Record<string, ReferenceCallback[]> = {};
     storage: Record<string, ReferencedNode> = {};
     private finalized = false;
     private enabled = false;
+    private activate: ActivationHook | undefined;
 
     /**
      * Starts a new scan
      *
-     * @param enabled - Whether the graph is built during this scan; without it reference queries throw
+     * @param enabled - Whether the graph is built from the start of this scan
+     * @param activate - When the graph is off, the first reference query calls this hook and then switches the graph
+     * on; the caller must check in the items loaded before that moment. Without a hook, reference queries throw
      */
-    begin(enabled: boolean): void {
+    begin(enabled: boolean, activate?: ActivationHook): void {
         this.enabled = enabled;
+        this.activate = activate;
         this.finalized = false;
+    }
+
+    /**
+     * Whether the graph is being built, so that loaded items must be checked in
+     */
+    isEnabled(): boolean {
+        return this.enabled;
     }
 
     addCallback(
@@ -40,11 +56,13 @@ class ReferenceManager {
         methodName: ReferenceMethod,
         options: ReferenceOptions,
     ): void {
+        if (!this.enabled && this.activate) {
+            this.activate(path);
+            this.enabled = true;
+            this.activate = undefined;
+        }
         if (!this.enabled) {
-            throw new Error(
-                `Reference queries are not enabled (${path}): set \`references: true\` in the settings, ` +
-                    'or call findReferences/findReferrers directly in the processor function',
-            );
+            throw new Error(`Reference queries are not enabled (${path}): set \`references: true\` in the settings`);
         }
         if (this.finalized) {
             // The graph is gone, so a late call (e.g. from `after()`) can only be answered with an empty result
@@ -66,6 +84,11 @@ class ReferenceManager {
     }
 
     finalize(): void {
+        // A graph that was never switched on stays off: later queries (e.g. from `after()`) are rejected
+        this.activate = undefined;
+        if (!this.enabled) {
+            return;
+        }
         for (const node of Object.values(this.storage)) {
             for (const [path, via] of Object.entries(node.downstream)) {
                 const referencedNode = this.storage[path];

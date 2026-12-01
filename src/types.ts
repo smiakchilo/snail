@@ -94,9 +94,9 @@ export interface Settings {
      */
     sourcing?: 'walk' | 'crx';
     /**
-     * Whether to build the graph used by `findReferences` and `findReferrers`. Enabled automatically when a processor
-     * contains a direct call. Use this property to set explicitly when a script uses calls hidden behind helpers or
-     * aliases
+     * Whether to build the graph used by `findReferences` and `findReferrers` from the first item. Without it the graph
+     * is switched on by the first reference query, and the items loaded before that query are re-read from the
+     * content cache; an online scan without `cacheResourceContent` then stops with an error
      */
     references?: boolean;
     /**

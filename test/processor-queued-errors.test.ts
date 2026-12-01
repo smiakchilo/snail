@@ -10,7 +10,7 @@ const scriptUrl = ws.writeScript(
 import * as log from ${JSON.stringify(srcUrl('log/log'))};
 export const settings = {
     url: 'http://fixture.local', path: '/content/test',
-    storagePath: ${JSON.stringify(ws.dir)}, maxParallel: 2, format: 'csv'
+    storagePath: ${JSON.stringify(ws.dir)}, maxParallel: 2, format: 'csv', references: true
 };
 export function page(src) {
     if (src.getPath().endsWith('/sync')) throw new Error('sync failure');
