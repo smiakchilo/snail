@@ -1,4 +1,5 @@
 import * as log from '../log/log.ts';
+import { posix } from 'node:path';
 import { Node, visitForItem } from './node.ts';
 import referenceManager from './reference-manager.ts';
 import * as storage from '../storage.ts';
@@ -72,7 +73,10 @@ export class Processor {
         let traversedCount = 0;
         let failedCount = 0;
         let index = 1;
-        const total = Object.values(listing).reduce((acc, list) => acc + list.length, 0);
+        const total = Object.values(listing).reduce(
+            (acc, list) => acc + list.filter((item) => !this.isExcluded(item)).length,
+            0,
+        );
 
         const onStart: OnStart = (path) => {
             const progressOptions: ProgressOptions = {
@@ -143,11 +147,16 @@ export class Processor {
 
         const taskQueue = new TaskQueue(this.settings.maxParallel);
         for (const item of itemSet.list) {
+            if (this.isExcluded(item)) {
+                continue;
+            }
             taskQueue.submit(async () => {
                 await this.processItem(item, cacheOptions, onStart, onLoaded, onError);
             });
         }
         await taskQueue.completed();
+    }
+    protected isExcluded(item: string): boolean {
     }
 
     async processItem(
