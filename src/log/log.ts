@@ -259,7 +259,7 @@ function getFileAppender(): FileAppender {
     }
     const filePath = path.join(os.tmpdir(), 'snail', randomString(10) + '.' + fileFormat);
     if (fileFormat === 'csv') {
-        fileAppender = new CsvAppender(filePath);
+        fileAppender = new CsvAppender(filePath, (message) => consoleAppender.error(message));
     } else {
         fileAppender = new HtmlAppender(filePath);
     }
