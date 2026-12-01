@@ -4,18 +4,37 @@ import * as os from 'os';
 import * as path from 'path';
 import { CrxLister } from './lister/lister-crx.ts';
 import { WalkingLister } from './lister/lister-walk.ts';
-import type { Lister } from './lister/lister.ts';
+import { Lister } from './lister/lister.ts';
 import { parseArguments } from './cli.ts';
 import * as log from './log/log.ts';
 import * as net from './net.ts';
 import { CacheProcessor } from './processor/processor-cache.ts';
 import { CrxWalkingProcessor } from './processor/processor-crx.ts';
 import { WalkingProcessor } from './processor/processor-walk.ts';
-import type { Processor } from './processor/processor.ts';
+import { Processor } from './processor/processor.ts';
 import * as storage from './storage.ts';
-import type { Capabilities, Listing } from './types.ts';
+import type { Listing } from './types.ts';
 import { readUserData } from './user.ts';
 import { errorMessage, isString } from './utils.ts';
+
+class LazyLister extends Lister {
+    override async prepareList(path: string): Promise<string[]> {
+        const capabilities = await net.ensureCapabilities();
+        const lister = this.settings.sourcing !== 'walk' && capabilities.crxde ? new CrxLister() : new WalkingLister();
+        return lister.prepareList(path);
+    }
+}
+
+class LazyProcessor extends Processor {
+    override async download(path: string): Promise<unknown> {
+        const capabilities = await net.ensureCapabilities();
+        const processor =
+            this.settings.sourcing !== 'walk' && capabilities.crxde
+                ? new CrxWalkingProcessor()
+                : new WalkingProcessor();
+        return processor.download(path);
+    }
+}
 
 (async function app(script?: string): Promise<void> {
     const cli = parseArguments(process.argv.slice(2));
@@ -47,30 +66,15 @@ import { errorMessage, isString } from './utils.ts';
     const scanPath = userData.settings.path;
     const offline = isString(scanPath) && scanPath.startsWith('cache:');
 
-    let capabilities: Capabilities = { authenticated: false };
-    if (!offline) {
-        capabilities = await log.withSpinner(async () => net.init(), 'Authenticating at ' + userData.settings.url);
-        if (!capabilities.authenticated) {
-            // Scanning without access would only cache empty lists and error stubs
-            log.error('Authentication failed. Exiting');
-            process.exit(1);
-        }
-        log.debug(`Authenticated at ${userData.settings.url} (crx: ${capabilities.crxde ? 'yes' : 'no'})`);
-    }
-
-    let contentProcessor: Processor =
-        userData.settings.sourcing !== 'walk' && capabilities.crxde
-            ? new CrxWalkingProcessor()
-            : new WalkingProcessor();
+    net.enableLazyAuthentication();
+    let contentProcessor: Processor = new LazyProcessor();
 
     let listing: Listing;
     if (isString(scanPath) && offline) {
         contentProcessor = new CacheProcessor();
         listing = { [scanPath.replace(/^cache:/, '')]: [] };
     } else {
-        const contentLister: Lister =
-            userData.settings.sourcing !== 'walk' && capabilities.crxde ? new CrxLister() : new WalkingLister();
-        listing = await contentLister.getListing(capabilities.authenticated);
+        listing = await new LazyLister().getListing(true);
     }
 
     await contentProcessor.process(

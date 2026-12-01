@@ -3,6 +3,8 @@ import type { Response } from 'undici';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as log from './log/log.ts';
+import { startAuthentication } from './net-auth-worker.ts';
+import type { AuthResult } from './net-auth-worker.ts';
 import { fetchBlocking, fetchWithPolicy, proxyAgent, requestPolicy } from './net-transport.ts';
 import { sso } from './sso.ts';
 import * as storage from './storage.ts';
@@ -22,6 +24,11 @@ let cookie: string | null = null;
  */
 let ssoSession = false;
 let renewal: Promise<boolean> | undefined;
+let lazyAuth = false;
+let authentication: ReturnType<typeof startAuthentication> | undefined;
+let authenticatedSession = false;
+let authenticatedCapabilities: Capabilities | undefined;
+let capabilitiesPromise: Promise<Capabilities> | undefined;
 let onFatal: (message: string) => never = (message) => {
     log.error(message);
     process.exit(1);
@@ -36,7 +43,79 @@ export function setFatalHandler(handler: (message: string) => never): void {
     onFatal = handler;
 }
 
-export async function init(): Promise<Capabilities> {
+/**
+ * Enables on-demand authentication for the runner
+ */
+export function enableLazyAuthentication(): void {
+    lazyAuth = true;
+}
+
+/**
+ * Copies only serializable network settings to the worker, not user-supplied functions or models
+ */
+function authenticationOperation(): ReturnType<typeof startAuthentication> {
+    if (!authentication) {
+        const settings = activeSettings();
+        const { url, path, auth, proxy, storagePath, maxParallel } = settings;
+        try {
+            authentication = startAuthentication({
+                url,
+                path,
+                maxParallel,
+                ...(auth === undefined ? {} : { auth }),
+                ...(proxy === undefined ? {} : { proxy }),
+                ...(storagePath === undefined ? {} : { storagePath }),
+                ...(Object.hasOwn(settings, 'token') ? { token: true } : {}),
+            });
+        } catch (error) {
+            return onFatal(`Authentication worker could not start: ${errorMessage(error)}`);
+        }
+    }
+    return authentication;
+}
+
+function acceptAuthentication(result: AuthResult): void {
+    if ('failure' in result) {
+        return onFatal(`Authentication failed: ${result.failure}`);
+    }
+    if (!result.capabilities.authenticated) {
+        return onFatal('Authentication failed. Exiting');
+    }
+    cookie = result.cookie;
+    ssoSession = result.ssoSession;
+    authenticatedSession = true;
+}
+
+async function ensureAuthentication(): Promise<void> {
+    if (!authenticatedSession) {
+        const result = await authenticationOperation().wait();
+        if (!authenticatedSession) {
+            acceptAuthentication(result);
+        }
+    }
+}
+
+function ensureAuthenticationSync(): void {
+    if (!authenticatedSession) {
+        acceptAuthentication(authenticationOperation().waitSync());
+    }
+}
+
+export async function ensureCapabilities(): Promise<Capabilities> {
+    await ensureAuthentication();
+    capabilitiesPromise ??= probeCapabilities();
+    authenticatedCapabilities ??= await capabilitiesPromise;
+    return authenticatedCapabilities;
+}
+
+/**
+ * Returns the session established by the authentication worker
+ */
+export function sessionState(): { cookie: string | null; ssoSession: boolean } {
+    return { cookie, ssoSession };
+}
+
+export async function init(probe = true): Promise<Capabilities> {
     const settings = activeSettings();
 
     const capabilities: Capabilities = {
@@ -70,7 +149,12 @@ export async function init(): Promise<Capabilities> {
         return capabilities;
     }
     capabilities.authenticated = true;
+    return probe ? probeCapabilities() : capabilities;
+}
 
+async function probeCapabilities(): Promise<Capabilities> {
+    const settings = activeSettings();
+    const capabilities: Capabilities = { authenticated: true };
     const taskQueue = new TaskQueue(settings.maxParallel);
     // Is querybuilder endpoint available?
     taskQueue.submit(async () => {
@@ -101,6 +185,9 @@ export async function init(): Promise<Capabilities> {
  * server could not be reached
  */
 export async function fetch(url: string): Promise<Response | undefined> {
+    if (lazyAuth) {
+        await ensureAuthentication();
+    }
     const usedCookie = cookie;
     const response = await rawFetch(url, usedCookie);
     if (!response || !ssoSession || !isRejected(response)) {
@@ -151,6 +238,9 @@ function isRejected(response: Response): boolean {
  * when the server could not be reached
  */
 export function fetchSync(url: string): SyncResponse | null {
+    if (lazyAuth) {
+        ensureAuthenticationSync();
+    }
     const outcome = fetchBlocking(url, { cookie, proxy: activeSettings().proxy });
     if (outcome.failure !== undefined) {
         log.error(`Error connecting to ${url}: ${outcome.failure}`);
@@ -168,7 +258,9 @@ export function fetchSync(url: string): SyncResponse | null {
  */
 export function getResourceUrl(path: string): string {
     const settings = activeSettings();
-    const roots = Array.isArray(settings.path) ? settings.path : [settings.path];
+    const roots = (Array.isArray(settings.path) ? settings.path : [settings.path]).map((root) =>
+        root.replace(/^cache:/, ''),
+    );
     const containingRoot = roots.find((root) => path.startsWith(root));
     if (containingRoot !== undefined) {
         return `${trimUrl(settings.url)}${path}`;
