@@ -72,8 +72,9 @@ async function hitsOf(): Promise<Record<string, number>> {
 }
 
 test('T-NET-SYNC-BASICS: the response is complete and carries the session cookie', async () => {
-    // The login is answered by a server in this process (fetchSync is not involved in it): the multipart login
-    // request stalls against a server in another process, see KI-39
+    // The login is answered by a server in this process (fetchSync is not involved in it). The multipart login
+    // request of `getAuthCookie` stalls in a process that does not import `node:http` statically (KI-39); this test
+    // file does, through `createServer` above
     const login = createServer((req, res) => {
         req.on('data', () => {});
         req.on('end', () => {

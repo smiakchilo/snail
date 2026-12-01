@@ -1,5 +1,5 @@
-import { request as undiciRequest } from 'undici';
-import type { Dispatcher, Response } from 'undici';
+import { fetch as undiciFetch, FormData } from 'undici';
+import type { Response } from 'undici';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as log from './log/log.ts';
@@ -310,31 +310,28 @@ async function getAuthCookie(settings: Settings): Promise<string | null> {
     formData.append('j_username', separatorIndex === -1 ? settings.auth : settings.auth.substring(0, separatorIndex));
     formData.append('j_password', separatorIndex === -1 ? '' : settings.auth.substring(separatorIndex + 1));
     formData.append('j_validate', 'true');
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), AUTH_TIMEOUT_MS);
-    const requestArgs: NonNullable<Parameters<typeof undiciRequest>[1]> = {
+    // undici's fetch with undici's own FormData: its fetch does not recognise the global FormData (it would send the
+    // text "[object FormData]"), and request() stalls with either class in a process that has not imported
+    // `node:http` statically (KI-39). A redirect is not followed, so only the 200 response counts, as before
+    const requestArgs: NonNullable<Parameters<typeof undiciFetch>[1]> = {
         method: 'POST',
-        // The global FormData is the one undici's request() handles at runtime (undici's own FormData class stalls);
-        // its declaration comes from a different copy of undici-types, hence the cast
-        body: formData as unknown as Dispatcher.RequestOptions['body'],
-        signal: controller.signal,
+        body: formData,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(AUTH_TIMEOUT_MS),
     };
     if (settings.proxy) {
         requestArgs.dispatcher = proxyAgent(settings.proxy);
     }
     try {
-        const response = await undiciRequest(url, requestArgs);
-        if (response.statusCode !== 200) {
+        const response = await undiciFetch(url, requestArgs);
+        await response.body?.cancel();
+        if (response.status !== 200) {
             // noinspection ExceptionCaughtLocallyJS
-            throw new Error(`Status ${response.statusCode}`);
+            throw new Error(`Status ${response.status}`);
         }
-        const setCookie = response.headers['set-cookie'];
-        const cookies = setCookie === undefined ? [] : Array.isArray(setCookie) ? setCookie : [setCookie];
-        return cookies.find((c) => c.startsWith('login-token=')) ?? null;
+        return response.headers.getSetCookie().find((c) => c.startsWith('login-token=')) ?? null;
     } catch (e) {
         log.error(`Failed to authenticate: ${errorMessage(e)}`);
         return null;
-    } finally {
-        clearTimeout(timeout);
     }
 }
