@@ -59,15 +59,17 @@ function processAnchors(value: string): string {
     result = result.replace(
         /https?:\/\/[^\s'"<>]+|(?<!\w)\/(?:apps|conf|content|etc|libs)(?:\/(?:\w+:)?[-\w%.:()]+)*/g,
         (match: string, offset: number) => {
-            let href = match.replace(/\[\/?mark]/g, '');
+            const trailingColon = match.startsWith('/') && match.endsWith(':');
+            const linkText = trailingColon ? match.slice(0, -1) : match;
+            let href = linkText.replace(/\[\/?mark]/g, '');
             // Here we process a special case that may occur in the "obtainedVia" section where a page/asset address is
             // followed by the internal node address, space-delimited
             const trailingJcrContent = findTrailingJcrContentNode(result, offset + match.length);
             if (trailingJcrContent) {
                 href += '/' + trailingJcrContent;
             }
-            let anchor = `<a href="${processAnchorHref(href)}" target="_blank">${processAnchorText(match)}</a>`;
-            return addServiceLinks(anchor, href);
+            const anchor = `<a href="${processAnchorHref(href)}" target="_blank">${processAnchorText(linkText)}</a>`;
+            return addServiceLinks(anchor, href) + (trailingColon ? ':' : '');
         },
     );
     if (hasEscapedMarks) {
