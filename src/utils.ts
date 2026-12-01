@@ -173,6 +173,15 @@ function truncate(text: string, length: number, position?: RegExp | 'middle'): s
     return flattened.substring(0, length - 3).replace(/\.+$/, '') + '...';
 }
 
+/**
+ * Removes trailing slashes, so that a server URL can be followed by a path that starts with `/`
+ *
+ * @param url - The URL to trim
+ */
+function trimUrl(url: string): string {
+    return url.replace(/\/+$/, '');
+}
+
 export {
     currentDirectory,
     currentFile,
@@ -187,5 +196,6 @@ export {
     isRegExp,
     isString,
     randomString,
+    trimUrl,
     truncate,
 };

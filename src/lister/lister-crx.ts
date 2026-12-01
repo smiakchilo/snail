@@ -1,13 +1,13 @@
 import { Lister } from './lister.ts';
 import * as log from '../log/log.ts';
 import { fetch } from '../net.ts';
-import { errorMessage, isObject, isString } from '../utils.ts';
+import { errorMessage, isObject, isString, trimUrl } from '../utils.ts';
 
 export class CrxLister extends Lister {
     override async prepareList(path: string): Promise<string[]> {
         const effectivePath = this.effectivePath(path);
         return log.withSpinner(
-            async () => await prepareListInternal(this.settings.url, effectivePath),
+            async () => await prepareListInternal(trimUrl(this.settings.url), effectivePath),
             'Preparing content list',
         );
     }

@@ -1,4 +1,4 @@
-import { isObject } from '../utils.ts';
+import { isObject, trimUrl } from '../utils.ts';
 import { active as user } from '../user.ts';
 
 export function toCaption(value: string): string {
@@ -156,7 +156,7 @@ function extractPagePath(url: string): string {
 
 function getUrl(): string {
     if (user && user.settings && user.settings.url) {
-        return user.settings.url;
+        return trimUrl(user.settings.url);
     }
     return 'http://localhost:4502';
 }

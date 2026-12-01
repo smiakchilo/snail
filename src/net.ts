@@ -3,17 +3,32 @@ import type { Dispatcher, Response } from 'undici';
 import syncFetch from 'sync-fetch';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import * as log from './log/log.ts';
 import { sso } from './sso.ts';
 import * as storage from './storage.ts';
 import { TaskQueue } from './task.ts';
 import type { Capabilities, Settings } from './types.ts';
 import { activeSettings } from './user.ts';
-import { errorMessage, isObject, isString } from './utils.ts';
+import { errorMessage, isObject, isString, trimUrl } from './utils.ts';
 
 const AUTH_TIMEOUT_MS = 10000;
 const COOKIE_PREFIX = 'login-token=';
 const SIGN_IN_ATTEMPTS = 2;
+const MAX_RETRY_DELAY_MS = 30000;
+const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
+
+/**
+ * How GET requests treat slow servers and transient failures. Internal: not a user setting.
+ * `timeoutMs`: a request that gets no complete response within this time fails (or is retried).
+ * `retries`: how many times a timeout, a network error, a 429 or a 5xx response is retried.
+ * `baseDelayMs`: the wait before the first retry; it doubles each time, plus a random jitter of up to half of it
+ */
+export const requestPolicy = {
+    timeoutMs: 60000,
+    retries: 2,
+    baseDelayMs: 500,
+};
 
 let cookie: string | null = null;
 /**
@@ -73,13 +88,13 @@ export async function init(): Promise<Capabilities> {
     const taskQueue = new TaskQueue(settings.maxParallel);
     // Is querybuilder endpoint available?
     taskQueue.submit(async () => {
-        const response = await fetch(`${settings.url}/bin/querybuilder.json`);
+        const response = await fetch(`${trimUrl(settings.url)}/bin/querybuilder.json`);
         capabilities.querybuilder = !!(response && response.ok);
     });
 
     // Is CRXDE available?
     taskQueue.submit(async () => {
-        const response = await fetch(`${settings.url}/crx/de/index.jsp`);
+        const response = await fetch(`${trimUrl(settings.url)}/crx/de/index.jsp`);
         capabilities.crxde = !!(response && response.ok);
     });
 
@@ -130,19 +145,57 @@ function proxyAgent(uri: string): ProxyAgent {
     return sharedProxyAgent.agent;
 }
 
-function rawFetch(url: string, sessionCookie: string | null): Promise<Response | undefined> {
+async function rawFetch(url: string, sessionCookie: string | null): Promise<Response | undefined> {
     const settings = activeSettings();
-    const requestArgs: NonNullable<Parameters<typeof undiciFetch>[1]> = {
-        method: 'GET',
-        headers: sessionCookie ? { Cookie: sessionCookie } : {},
-    };
-    if (settings.proxy) {
-        requestArgs.dispatcher = proxyAgent(settings.proxy);
+    for (let attempt = 0; ; attempt++) {
+        const requestArgs: NonNullable<Parameters<typeof undiciFetch>[1]> = {
+            method: 'GET',
+            headers: sessionCookie ? { Cookie: sessionCookie } : {},
+            signal: AbortSignal.timeout(requestPolicy.timeoutMs),
+        };
+        if (settings.proxy) {
+            requestArgs.dispatcher = proxyAgent(settings.proxy);
+        }
+        let response: Response | undefined;
+        let failure: unknown;
+        try {
+            response = await undiciFetch(url, requestArgs);
+        } catch (e) {
+            failure = e;
+        }
+        const transient = response ? RETRYABLE_STATUSES.has(response.status) : true;
+        if (!transient || attempt >= requestPolicy.retries) {
+            if (!response) {
+                log.error(`Error connecting to ${url}: ${describeFailure(failure)}`);
+            }
+            return response;
+        }
+        const delay = retryDelay(attempt, response);
+        log.debug(
+            `Retrying ${url} in ${delay} ms (${response ? `status ${response.status}` : describeFailure(failure)})`,
+        );
+        await response?.body?.cancel();
+        await sleep(delay);
     }
-    return undiciFetch(url, requestArgs).catch((e: unknown): undefined => {
-        log.error(`Error connecting to ${url}: ${errorMessage(e)}`);
-        return undefined;
-    });
+}
+
+function describeFailure(failure: unknown): string {
+    if (failure instanceof Error && failure.name === 'TimeoutError') {
+        return `no complete response within ${requestPolicy.timeoutMs / 1000} s`;
+    }
+    return errorMessage(failure);
+}
+
+/**
+ * Waits for the server's `Retry-After` (seconds) when it gives one, otherwise backs off exponentially with jitter
+ */
+function retryDelay(attempt: number, response: Response | undefined): number {
+    const retryAfter = Number(response?.headers.get('retry-after'));
+    if (response?.headers.has('retry-after') && Number.isFinite(retryAfter) && retryAfter >= 0) {
+        return Math.min(retryAfter * 1000, MAX_RETRY_DELAY_MS);
+    }
+    const base = requestPolicy.baseDelayMs * 2 ** attempt;
+    return Math.min(base + Math.floor(Math.random() * (base / 2)), MAX_RETRY_DELAY_MS);
 }
 
 /**
@@ -183,9 +236,9 @@ export function getResourceUrl(path: string): string {
     const roots = Array.isArray(settings.path) ? settings.path : [settings.path];
     const containingRoot = roots.find((root) => path.startsWith(root));
     if (containingRoot !== undefined) {
-        return `${settings.url}${path}`;
+        return `${trimUrl(settings.url)}${path}`;
     }
-    return `${settings.url}${roots[0] ?? ''}${path.startsWith('/') ? '' : '/'}${path}`;
+    return `${trimUrl(settings.url)}${roots[0] ?? ''}${path.startsWith('/') ? '' : '/'}${path}`;
 }
 
 function requestHeaders(): Record<string, string> {
@@ -307,7 +360,7 @@ function renewSession(rejectedCookie: string | null): Promise<boolean> {
  * Whether the current cookie is accepted. Only a 401 (or a redirect to the login page) means "rejected"
  */
 async function probeSession(settings: Settings): Promise<'valid' | 'rejected' | 'unreachable'> {
-    const response = await rawFetch(`${settings.url.replace(/\/+$/, '')}/content.1.json`, cookie);
+    const response = await rawFetch(`${trimUrl(settings.url)}/content.1.json`, cookie);
     if (!response) {
         return 'unreachable';
     }
@@ -320,7 +373,7 @@ async function getAuthCookie(settings: Settings): Promise<string | null> {
     if (!settings.auth) {
         return null;
     }
-    const url = settings.url + '/libs/granite/core/content/login.html/j_security_check';
+    const url = trimUrl(settings.url) + '/libs/granite/core/content/login.html/j_security_check';
     const separatorIndex = settings.auth.indexOf(':');
     const formData = new FormData();
     formData.append('j_username', separatorIndex === -1 ? settings.auth : settings.auth.substring(0, separatorIndex));
