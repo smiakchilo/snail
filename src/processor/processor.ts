@@ -156,7 +156,17 @@ export class Processor {
         }
         await taskQueue.completed();
     }
+
     protected isExcluded(item: string): boolean {
+        const configured = this.settings.excludePath;
+        if (configured === undefined) {
+            return false;
+        }
+        const patterns = Array.isArray(configured) ? configured : [configured];
+        return patterns.some(
+            (pattern) =>
+                posix.matchesGlob(item, pattern) || (pattern.endsWith('/**') && posix.matchesGlob(item + '/', pattern)),
+        );
     }
 
     async processItem(
@@ -181,7 +191,7 @@ export class Processor {
         onError: OnError,
     ): Promise<unknown> {
         onStart(item);
-        let raw: unknown = readFromCache(item, cacheOptions);
+        let raw: unknown = await this.readCached(item, cacheOptions);
         if (raw) {
             if (isObject(raw) && raw['_error']) {
                 return onError(item, raw['_error']);
@@ -217,6 +227,13 @@ export class Processor {
     }
 
     /**
+     * Reads an item from the content cache. `null` (or another falsy value) means it is not cached
+     */
+    protected readCached(item: string, cacheOptions: CacheOptions): Promise<unknown> {
+        return readFromCache(item, cacheOptions);
+    }
+
+    /**
      * Fetches the JSON content of an item. The result is validated by the caller
      */
     async download(_path: string): Promise<unknown> {
@@ -232,12 +249,12 @@ function isValidJcrObject(content: unknown): content is JcrObject {
     return isObject(content) && typeof content['jcr:primaryType'] === 'string' && !!content['jcr:primaryType'];
 }
 
-function readFromCache(path: string, cacheOptions: CacheOptions): unknown {
+async function readFromCache(path: string, cacheOptions: CacheOptions): Promise<unknown> {
     if (!cacheOptions.enabled) {
         return null;
     }
     const cacheKey = cacheOptions.root + path + '/content.json';
-    const cached = storage.instance().get(cacheKey, cacheOptions.maxAge);
+    const cached = await storage.instance().getAsync(cacheKey, cacheOptions.maxAge);
     // Online runs retry legacy error/invalid entries; offline scans must never fall through to a download
     if (cacheOptions.maxAge && (!isValidJcrObject(cached) || cached['_error'])) {
         return null;

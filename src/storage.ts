@@ -41,13 +41,45 @@ class Storage {
             log.error(`Could not read data for "${key}"`, errorMessage(e));
             return null;
         }
-        if (!content.length) {
-            return content;
+        return parseContent(content);
+    }
+
+    /**
+     * Same as `get` for a file key, but non-blocking and with a single open per call, so that many keys can be read
+     * in parallel. A directory key is not supported: it yields `null` with a warning
+     */
+    async getAsync(key: string, span?: Span | false): Promise<unknown> {
+        const fileName = this.getName(key);
+        let handle: fs.promises.FileHandle;
+        try {
+            handle = await fs.promises.open(fileName, 'r');
+        } catch (e) {
+            if (isErrorCode(e, 'ENOENT')) {
+                return null;
+            }
+            if (isErrorCode(e, 'EISDIR')) {
+                log.warn(`"${key}" is a directory. A file is expected`);
+                return null;
+            }
+            log.error(`Could not read data for "${key}"`, errorMessage(e));
+            return null;
         }
         try {
-            return JSON.parse(content);
-        } catch {
-            return content;
+            const stat = await handle.stat();
+            if (stat.isDirectory()) {
+                log.warn(`"${key}" is a directory. A file is expected`);
+                return null;
+            }
+            if (span && !isNewerThan(stat.mtimeMs, span)) {
+                // The value is outdated
+                return null;
+            }
+            return parseContent(await handle.readFile({ encoding: 'utf8' }));
+        } catch (e) {
+            log.error(`Could not read data for "${key}"`, errorMessage(e));
+            return null;
+        } finally {
+            await handle.close();
         }
     }
 
@@ -187,6 +219,21 @@ function getTimestamp(fileName: string, rootDir: string): number | null {
         log.error(`Could not retrieve timestamp for ${fileName}`, errorMessage(e));
         return null;
     }
+}
+
+function parseContent(content: string): unknown {
+    if (!content.length) {
+        return content;
+    }
+    try {
+        return JSON.parse(content);
+    } catch {
+        return content;
+    }
+}
+
+function isErrorCode(e: unknown, code: string): boolean {
+    return e instanceof Error && (e as NodeJS.ErrnoException).code === code;
 }
 
 function escape(value: string): string {

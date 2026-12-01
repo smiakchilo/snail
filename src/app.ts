@@ -1,3 +1,4 @@
+import './io-threads.ts';
 import { createRequire } from 'module';
 import open from 'open';
 import * as os from 'os';

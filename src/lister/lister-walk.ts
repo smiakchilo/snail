@@ -52,9 +52,20 @@ export class WalkingLister extends Lister {
         const effectivePath = this.effectivePath(path);
         const strategy = isAssetRoot(effectivePath) ? ASSETS : PAGES;
         const tree = await getTree(effectivePath, this.settings.maxParallel, timer, strategy);
-        const errorCount = getErrorCount(tree);
-        if (errorCount > 0) {
-            throw new Error(`Error listing ${effectivePath}: ${errorCount} failed resource(-s); list not cached`);
+        if (tree._error) {
+            throw new Error(
+                `Error listing ${effectivePath}: the root could not be read (${tree._error}); list not cached`,
+            );
+        }
+        // Unreadable branches are normal in a large repository: they are skipped with a warning, the rest is listed
+        const failures = collectErrors(tree);
+        if (failures.length) {
+            log.warn(
+                `Listing ${effectivePath}: ${failures.length} resource(-s) could not be read; their descendants are not listed`,
+            );
+            failures
+                .sort((a, b) => a.reason.localeCompare(b.reason) || a.path.localeCompare(b.path))
+                .forEach(({ path, reason }) => log.warn(`  ${reason}: ${path}`));
         }
         return flattenTree(tree);
     }
@@ -93,28 +104,24 @@ async function getChildren(
     onError: (node: TreeNode, error: unknown) => void,
 ): Promise<void> {
     onStart(node.path);
-    const url = net.getResourceUrl(node.path) + '.1.json?nojcrcontent=true';
+    const url = net.getResourceUrl(node.path) + '.1.json';
     const response = await net.fetch(url);
     if (!response) {
-        log.error(`Error fetching from ${node.path}: No response`);
         onError(node, 'No response');
         return;
     }
     if (!response.ok) {
-        log.error(`Error fetching from ${node.path}: Response status ${response.status}`);
-        onError(node, response.status);
+        onError(node, `Response status ${response.status}`);
         return;
     }
     let json: unknown;
     try {
         json = await response.json();
     } catch (e) {
-        log.error(`Error parsing ${node.path}:`, errorMessage(e));
-        onError(node, e);
+        onError(node, `Invalid JSON (${errorMessage(e)})`);
         return;
     }
     if (!isObject(json) || typeof primaryType(json) !== 'string' || !primaryType(json) || json['_error']) {
-        log.error(`Error parsing ${node.path}: Unexpected response`);
         onError(node, 'Unexpected response');
         return;
     }
@@ -142,12 +149,14 @@ function flattenTree(tree: TreeNode, acc: string[] = []): string[] {
     return acc;
 }
 
-function getErrorCount(tree: TreeNode): number {
-    let count = tree._error ? 1 : 0;
-    for (const child of tree.children) {
-        count += getErrorCount(child);
+function collectErrors(tree: TreeNode, acc: Array<{ path: string; reason: string }> = []) {
+    if (tree._error) {
+        acc.push({ path: tree.path, reason: tree._error });
     }
-    return count;
+    for (const child of tree.children) {
+        collectErrors(child, acc);
+    }
+    return acc;
 }
 
 function primaryType(node: unknown): unknown {

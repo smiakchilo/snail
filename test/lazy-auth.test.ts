@@ -44,7 +44,7 @@ const server = createServer((req, res) => {
     } else if (req.url?.startsWith('/crx/server/crx.default/')) {
         res.end(JSON.stringify({ 'jcr:primaryType': 'cq:PageContent' }));
         return;
-    } else if (req.url === '/content/test.1.json?nojcrcontent=true') {
+    } else if (req.url === '/content/test.1.json') {
         res.end(JSON.stringify({ 'jcr:primaryType': 'cq:Page' }));
         return;
     } else if (req.url?.includes('_jcr_content.-1.json')) {
@@ -171,7 +171,7 @@ test('T-APP-LAZY-AUTH-REQUEST: a list cache miss authenticates before listing', 
     assert.equal(result.code, 0, result.output);
     assert.equal(result.requests[0]?.method, 'POST');
     assert.equal(result.requests.filter((r) => r.method === 'POST').length, 1);
-    assert.ok(result.requests.some((r) => r.url === '/content/test.1.json?nojcrcontent=true'));
+    assert.ok(result.requests.some((r) => r.url === '/content/test.1.json'));
     assert.ok(result.requests.filter((r) => r.method === 'GET').every((r) => r.cookie?.startsWith('login-token=test')));
 });
 
@@ -235,7 +235,7 @@ test('T-APP-LAZY-AUTH-EXPIRED: a stale item triggers sign-in without re-fetching
     const downloads = result.requests.filter((r) => r.url.includes('_jcr_content.-1.json'));
     assert.deepEqual(
         downloads.map((r) => r.url),
-        ['/content/test/stale/_jcr_content.-1.json?nojcrcontent=true'],
+        ['/content/test/stale/_jcr_content.-1.json'],
     );
 });
 

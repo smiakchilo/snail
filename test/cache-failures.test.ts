@@ -25,7 +25,7 @@ const server = createServer((req, res) => {
         req.socket.destroy();
         return;
     }
-    if (partialWalk && req.url === root + '.1.json?nojcrcontent=true') {
+    if (partialWalk && req.url === root + '.1.json') {
         res.end(JSON.stringify({ 'jcr:primaryType': 'cq:Page', child: { 'jcr:primaryType': 'cq:Page' } }));
         return;
     }
@@ -123,15 +123,16 @@ for (const Lister of [WalkingLister, CrxLister]) {
     });
 }
 
-test('T-CACHE-LIST-PARTIAL: a failed walking child cannot replace the list with a partial tree', async () => {
+test('T-CACHE-LIST-PARTIAL: a failed walking child is skipped; the rest of the tree is listed and cached', async () => {
     seed(listKey, [root, item, item + '/grandchild']);
     const before = snapshot(listKey);
     partialWalk = true;
     status = 401;
     body = {};
-    await assert.rejects(new WalkingLister().getListing(true));
+    assert.deepEqual(await new WalkingLister().getListing(true), { [root]: [root, item] });
     partialWalk = false;
-    assert.deepEqual(snapshot(listKey), before);
+    assert.deepEqual(JSON.parse(snapshot(listKey).text), [root, item]);
+    assert.ok(snapshot(listKey).mtime > before.mtime);
 });
 
 test('T-CACHE-LIST-SHAPE: malformed CRX rows cannot become a partial or root-only cached list', async () => {

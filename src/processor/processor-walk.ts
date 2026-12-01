@@ -4,7 +4,7 @@ import { isString, truncate } from '../utils.ts';
 
 export class WalkingProcessor extends Processor {
     override async download(path: string): Promise<unknown> {
-        const url = net.getResourceUrl(path) + '/_jcr_content.-1.json?nojcrcontent=true';
+        const url = net.getResourceUrl(path) + '/_jcr_content.-1.json';
         const response = await net.fetch(url);
         if (!response) {
             throw new Error(`Error fetching content from ${path}: No response`);

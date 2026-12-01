@@ -138,6 +138,20 @@ test('storage: stale values are hidden by a span, fresh ones are returned', () =
     assert.deepEqual(s.get('ttl.json'), { v: 1 });
 });
 
+test('storage: getAsync reads like get and treats missing, stale and directory keys as absent', async () => {
+    const s = storage.instance();
+    s.set('async/item/content.json', { v: 1 });
+    s.set('async/plain.txt', 'hello');
+    assert.deepEqual(await s.getAsync('async/item/content.json', '1h'), { v: 1 });
+    assert.equal(await s.getAsync('async/plain.txt'), 'hello');
+    assert.equal(await s.getAsync('async/missing.json'), null);
+    assert.equal(await s.getAsync('async/item'), null);
+    const old = new Date(Date.now() - 2 * 3_600_000);
+    utimesSync(s.getName('async/item/content.json'), old, old);
+    assert.equal(await s.getAsync('async/item/content.json', '1h'), null);
+    assert.deepEqual(await s.getAsync('async/item/content.json'), { v: 1 });
+});
+
 test('storage: directory timestamps via updateTimestamp; removal deletes the subtree', async () => {
     const s = storage.instance();
     s.set('tree/leaf/content.json', { a: 1 });

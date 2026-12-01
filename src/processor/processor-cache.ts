@@ -5,6 +5,8 @@ import type { CacheOptions, ItemSet, OnError, OnLoaded, OnStart } from './proces
 import * as storage from '../storage.ts';
 
 export class CacheProcessor extends Processor {
+    private readonly prefetched = new Map<string, Promise<unknown>>();
+
     override async processItems(
         itemSet: ItemSet,
         onStart: OnStart,
@@ -15,23 +17,58 @@ export class CacheProcessor extends Processor {
             enabled: true,
             root: 'cache/' + new URL(this.settings.url).hostname,
         };
-        const walk = async (dir: string): Promise<void> => {
-            const entries = fs.readdirSync(dir);
-            for (const entry of entries) {
-                const name = path.join(dir, entry);
-                if (fs.statSync(name).isDirectory()) {
-                    await walk(name);
-                } else if (entry.endsWith('content.json')) {
-                    const networkName = name
-                        .replace(/\\/g, '/')
-                        .replace(/\/content\.json$/, '')
-                        .split(cacheOptions.root)[1];
-                    if (networkName !== undefined) {
-                        await this.processItem(networkName, cacheOptions, onStart, onLoaded, onError);
-                    }
-                }
+        const items = (
+            await listCachedItems(path.join(storage.instance().dir, cacheOptions.root, itemSet.root), cacheOptions.root)
+        ).filter((item) => !this.isExcluded(item));
+        // Files are read ahead in parallel, while items still reach the script one at a time and in directory order
+        const readAhead = Math.max(1, this.settings.maxParallel || 1);
+        let prefetchedCount = 0;
+        for (let i = 0; i < items.length; i++) {
+            for (; prefetchedCount < Math.min(i + 1 + readAhead, items.length); prefetchedCount++) {
+                const item = items[prefetchedCount] as string;
+                const read = super.readCached(item, cacheOptions);
+                // A read that fails before its turn must not become an unhandled rejection; it is reported in turn
+                read.catch(() => {});
+                this.prefetched.set(item, read);
             }
-        };
-        await walk(path.join(storage.instance().dir, cacheOptions.root, itemSet.root));
+            await this.processItem(items[i] as string, cacheOptions, onStart, onLoaded, onError);
+        }
     }
+
+    protected override readCached(item: string, cacheOptions: CacheOptions): Promise<unknown> {
+        const read = this.prefetched.get(item);
+        if (read) {
+            this.prefetched.delete(item);
+            return read;
+        }
+        return super.readCached(item, cacheOptions);
+    }
+}
+
+/**
+ * Lists the item paths that have a cached `content.json` under `dir`, depth-first in directory order. Directories are
+ * read in parallel
+ */
+async function listCachedItems(dir: string, cacheRoot: string): Promise<string[]> {
+    const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    const nested = await Promise.all(
+        entries.map(async (entry): Promise<string[]> => {
+            const name = path.join(dir, entry.name);
+            const isDirectory = entry.isSymbolicLink()
+                ? (await fs.promises.stat(name)).isDirectory()
+                : entry.isDirectory();
+            if (isDirectory) {
+                return listCachedItems(name, cacheRoot);
+            }
+            if (!entry.name.endsWith('content.json')) {
+                return [];
+            }
+            const networkName = name
+                .replace(/\\/g, '/')
+                .replace(/\/content\.json$/, '')
+                .split(cacheRoot)[1];
+            return networkName === undefined ? [] : [networkName];
+        }),
+    );
+    return nested.flat();
 }

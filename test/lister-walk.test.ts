@@ -21,6 +21,9 @@ const tree: Record<string, unknown> = {
     '/content/site': page({ en: page({ home: page() }), 'jcr:content': { 'jcr:primaryType': 'cq:PageContent' } }),
     '/content/site/en': page({ home: page() }),
     '/content/site/en/home': page(),
+    '/content/broken': page({ gone: page(), ok: page() }),
+    '/content/broken/ok': page({ leaf: page() }),
+    '/content/broken/ok/leaf': { _error: 'denied' },
 };
 const requested: string[] = [];
 const server = createServer((req, res) => {
@@ -44,7 +47,7 @@ const { WalkingLister } = await load<typeof import('../src/lister/lister-walk.ts
 await readUserData(
     ws.writeScript(
         'walk.mjs',
-        `export const settings = ${JSON.stringify({ url: baseUrl, path: ['/content/dam', '/content/site'], maxParallel: 2, storagePath: ws.dir })};`,
+        `export const settings = ${JSON.stringify({ url: baseUrl, path: ['/content/dam', '/content/site', '/content/broken'], maxParallel: 2, storagePath: ws.dir })};`,
     ),
 );
 
@@ -63,7 +66,32 @@ test('T-LISTER-WALK-ASSETS: under /content/dam assets are listed, folders are tr
 
 test('T-LISTER-WALK-ASSETS: a root that is itself an asset is listed; a missing root rejects the listing', async () => {
     assert.deepEqual(await new WalkingLister().prepareList('/content/dam/top.jpg'), ['/content/dam/top.jpg']);
-    await assert.rejects(new WalkingLister().prepareList('/content/dam/missing'), /Error listing.*1 failed/);
+    await assert.rejects(
+        new WalkingLister().prepareList('/content/dam/missing'),
+        /Error listing.*root could not be read/,
+    );
+});
+
+test('T-LISTER-WALK-SKIP: an unreadable branch is skipped with a warning naming each path and reason', async (t) => {
+    const output: string[] = [];
+    // Pass writes through: the test runner reports results over this stream too
+    const write = process.stdout.write.bind(process.stdout);
+    t.mock.method(process.stdout, 'write', (chunk: string | Uint8Array, ...rest: never[]) => {
+        output.push(String(chunk));
+        return write(chunk, ...rest);
+    });
+    const list = await new WalkingLister().prepareList('/content/broken');
+    t.mock.restoreAll();
+    assert.deepEqual(list, [
+        '/content/broken',
+        '/content/broken/gone',
+        '/content/broken/ok',
+        '/content/broken/ok/leaf',
+    ]);
+    const text = output.join('');
+    assert.match(text, /Listing \/content\/broken: 2 resource\(-s\) could not be read/);
+    assert.match(text, /Response status 404: \/content\/broken\/gone/);
+    assert.match(text, /Unexpected response: \/content\/broken\/ok\/leaf/);
 });
 
 test('pages outside the DAM are listed as before: the root and every nested cq:Page', async () => {

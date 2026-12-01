@@ -70,6 +70,10 @@ export interface Settings {
      */
     path: string | string[];
     /**
+     * Exact repository paths or POSIX glob patterns for items to omit from processing
+     */
+    excludePath?: string | string[];
+    /**
      * Whether to read only the local content cache instead of listing or downloading items
      */
     cacheOnly?: boolean;
