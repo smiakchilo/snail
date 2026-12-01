@@ -194,39 +194,37 @@ export class Processor {
         onError: OnError,
     ): Promise<unknown> {
         onStart(item);
-        const cached = readFromCache(item, cacheOptions);
-        if (cached) {
-            let cachedContent: unknown = cached;
-            if (this.settings.preprocessor && isObject(cachedContent)) {
-                cachedContent = await this.settings.preprocessor(item, cachedContent as JcrObject);
+        let raw: unknown = readFromCache(item, cacheOptions);
+        if (raw) {
+            if (isObject(raw) && raw['_error']) {
+                return onError(item, raw['_error']);
             }
-            if (isObject(cachedContent) && cachedContent['_error']) {
-                return onError(item, cachedContent['_error']);
-            } else if (!isValidJcrObject(cachedContent)) {
-                return onError(item, 'Not a valid JCR object');
-            } else {
-                return onLoaded(item, cachedContent);
+        } else {
+            try {
+                raw = await this.download(item);
+                if (!isValidJcrObject(raw)) {
+                    // noinspection ExceptionCaughtLocallyJS
+                    throw new Error(`Error processing ${item}: Not a valid JCR object`);
+                }
+            } catch (e) {
+                onError(item, e);
+                store(item, cacheOptions, { _error: errorMessage(e) });
+                return;
             }
+            store(item, cacheOptions, raw);
         }
-        let content: JcrObject | null = null;
-        try {
-            const downloaded = await this.download(item);
-            if (!isValidJcrObject(downloaded)) {
-                // noinspection ExceptionCaughtLocallyJS
-                throw new Error(`Error processing ${item}: Not a valid JCR object`);
-            }
-            content = downloaded;
-            if (this.settings.preprocessor) {
-                content = await this.settings.preprocessor(item, content);
-            }
-            store(item, cacheOptions, content);
-        } catch (e) {
-            onError(item, e);
-            store(item, cacheOptions, { _error: errorMessage(e) });
+        // The cache holds the raw download, so a failing or changed preprocessor never poisons it. A throw reaches
+        // `processItem`, which reports the item once
+        const content =
+            this.settings.preprocessor && isObject(raw)
+                ? await this.settings.preprocessor(item, raw as JcrObject)
+                : raw;
+        if (isObject(content) && content['_error']) {
+            return onError(item, content['_error']);
+        } else if (!isValidJcrObject(content)) {
+            return onError(item, 'Not a valid JCR object');
         }
-        if (content) {
-            return onLoaded(item, content);
-        }
+        return onLoaded(item, content);
     }
 
     /**
