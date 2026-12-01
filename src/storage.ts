@@ -10,8 +10,8 @@ import { errorMessage, isString } from './utils.ts';
 class Storage {
     readonly dir: string;
 
-    constructor() {
-        this.dir = activeSettings().storagePath || path.join(os.homedir(), '.snail');
+    constructor(storagePath?: string) {
+        this.dir = storagePath || path.join(os.homedir(), '.snail');
     }
 
     /**
@@ -146,9 +146,9 @@ class Storage {
 }
 
 let storage: Storage | undefined;
-export function instance(): Storage {
+export function instance(settings?: { storagePath?: string }): Storage {
     if (!storage) {
-        storage = new Storage();
+        storage = new Storage(settings ? settings.storagePath : activeSettings().storagePath);
     }
     return storage;
 }

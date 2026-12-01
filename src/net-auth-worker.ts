@@ -81,11 +81,10 @@ if (!isMainThread && (workerData as Partial<WorkerData> | null)?.role === ROLE) 
     void (async () => {
         let result: AuthResult;
         try {
-            const user = await import('./user.ts');
-            user.setWorkerSettings(settings);
-            const net = await import('./net.ts');
-            const capabilities = await net.init(false);
-            result = { capabilities, ...net.sessionState() };
+            const { AuthSession } = await import('./net-sso.ts');
+            const session = new AuthSession(() => settings);
+            const authenticated = await session.authenticate();
+            result = { capabilities: { authenticated }, ...session.sessionState() };
         } catch (error) {
             result = { failure: errorMessage(error) };
         }

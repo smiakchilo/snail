@@ -13,8 +13,14 @@ const seen: Array<{ method: string; url: string; cookie: string | undefined }> =
 let rejectLogin = false;
 let crxAvailable = false;
 let delayLogin = false;
+let expireScriptSession = false;
 const server = createServer((req, res) => {
     seen.push({ method: req.method ?? '', url: req.url ?? '', cookie: req.headers.cookie });
+    if (expireScriptSession && req.url === '/content/test/script' && req.headers.cookie === 'login-token=test') {
+        res.statusCode = 401;
+        res.end();
+        return;
+    }
     if (req.method === 'POST') {
         if (delayLogin) {
             setTimeout(() => {
@@ -251,6 +257,29 @@ for (const [name, visitor] of [
         assert.ok(result.requests.every((r) => r.cookie === 'login-token=test'));
     });
 }
+
+test('T-APP-LAZY-AUTH-SSO-RENEW: the worker session can be renewed by async requests', async () => {
+    expireScriptSession = true;
+    try {
+        const result = await run({
+            path: 'cache:/content/test',
+            content: ['content/test/home'],
+            savedSso: true,
+            visitor: `import { sso } from ${JSON.stringify(srcUrl('sso'))};
+sso.acquire = async () => 'renewed';
+export async function page() { await fetch(getResourceUrl('/content/test/script')); }`,
+        });
+        assert.equal(result.code, 0, result.output);
+        assert.deepEqual(result.requests, [
+            { method: 'GET', url: '/content.1.json', cookie: 'login-token=test' },
+            { method: 'GET', url: '/content/test/script', cookie: 'login-token=test' },
+            { method: 'GET', url: '/content.1.json', cookie: 'login-token=renewed' },
+            { method: 'GET', url: '/content/test/script', cookie: 'login-token=renewed' },
+        ]);
+    } finally {
+        expireScriptSession = false;
+    }
+});
 
 test('T-APP-LAZY-AUTH-FAILURE: failed login stops before a cache-miss request', async () => {
     rejectLogin = true;

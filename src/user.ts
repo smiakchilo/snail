@@ -23,13 +23,6 @@ export function activeSettings(): Settings {
     return activeScript().settings;
 }
 
-/**
- * Supplies the minimal settings used by the authentication worker without re-importing the user script
- */
-export function setWorkerSettings(settings: Settings): void {
-    active = { settings };
-}
-
 export type ScriptResolution = { found: true; path: string } | { found: false; reason: string };
 
 /**
