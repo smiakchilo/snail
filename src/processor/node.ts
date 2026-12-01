@@ -25,8 +25,9 @@ export type MatchingMode = 'contains' | 'eq' | 'equals' | 'exact';
  * `resource` and `property`, and all querying, reading and navigation goes through its methods.
  *
  * Everything is computed from the downloaded JSON; nothing is ever sent to AEM.
- * Nodes returned by `find*`, `getChild*` and `getParent` are base `Node`s, even when `settings.model` is set
- * (cast them to the model class in TypeScript). Nodes returned by the reference methods are model instances
+ * Nodes derived from a node (`find*`, `getChild*`, `getParent`, `getAncestor`, and the nodes and properties met
+ * during traversal) are instances of the same class, so with `settings.model` set the model methods are available on
+ * them too. In TypeScript their declared type is `Node`, so cast them to the model class
  */
 export class Node {
     /**
@@ -119,7 +120,7 @@ export class Node {
      *
      * @param filter - A predicate called with each station; a truthy result selects it. A non-function argument
      * yields an empty array
-     * @returns The matching stations in traversal order (plain `Node`s, not model instances), or an empty array
+     * @returns The matching stations in traversal order, or an empty array
      */
     findAll(filter: NodeFilter): Node[] {
         if (!isFunction(filter)) {
@@ -142,7 +143,7 @@ export class Node {
      *
      * @param filter - A predicate called with each station; a truthy result selects it. A non-function argument
      * yields `undefined`
-     * @returns The first match in traversal order (a plain `Node`), or `undefined` when nothing matches
+     * @returns The first match in traversal order, or `undefined` when nothing matches
      */
     find(filter: NodeFilter): Node | undefined {
         if (!isFunction(filter)) {
@@ -185,7 +186,7 @@ export class Node {
      * search starts at its `jcr:content`, which is itself a candidate
      *
      * @param filter - A predicate called with each node (properties are skipped); a truthy result selects it
-     * @returns The first matching node in traversal order (a plain `Node`), or `undefined` when nothing matches
+     * @returns The first matching node in traversal order, or `undefined` when nothing matches
      */
     findNode(filter: NodeFilter): Node | undefined {
         return this.find((r) => !r.is('property') && filter(r));
@@ -196,7 +197,7 @@ export class Node {
      * search starts at its `jcr:content`, which is itself a candidate
      *
      * @param filter - A predicate called with each node (properties are skipped); a truthy result selects it
-     * @returns The matching nodes in traversal order (plain `Node`s, not model instances), or an empty array
+     * @returns The matching nodes in traversal order, or an empty array
      */
     findNodes(filter: NodeFilter): Node[] {
         return this.findAll((r) => !r.is('property') && filter(r));
@@ -336,7 +337,7 @@ export class Node {
         if (!isObject(contentObject)) {
             return null;
         }
-        return new Node(this.host.path + '/' + relativePath, contentObject, this.host);
+        return deriveNode(this, this.host.path + '/' + relativePath, contentObject, this.host);
     }
 
     /**
@@ -345,7 +346,7 @@ export class Node {
      *
      * @param path - A child name or a nested path of names separated by `/` or `\`
      * (`'root/responsivegrid/text'`). When omitted or empty, the node itself is returned
-     * @returns A new base `Node`, or `null` when any segment is missing or is not an object
+     * @returns A new node of this node's class, or `null` when any segment is missing or is not an object
      */
     getChild(path?: string): Node | null {
         const contentObject = this.getContentObject();
@@ -361,7 +362,7 @@ export class Node {
             return null;
         }
         const restOfChunks = path.substring(firstChunk.length).replace(/^[\/\\]+/, '');
-        const nextNode = new Node(this.path + '/' + firstChunk, child, this);
+        const nextNode = deriveNode(this, this.path + '/' + firstChunk, child, this);
         if (!restOfChunks.length) {
             return nextNode;
         }
@@ -374,8 +375,8 @@ export class Node {
      * The children share this node's `host`, so children of an item root have no host and their `getPage()` and
      * `getParent()` return `null`
      *
-     * @returns New base `Node`s in the order of the JSON, or an empty array for a property node or a node without
-     * children
+     * @returns New nodes of this node's class in the order of the JSON, or an empty array for a property node or a
+     * node without children
      */
     getChildren(): Node[] {
         if (this.is('property')) {
@@ -389,7 +390,7 @@ export class Node {
         for (const key of Object.keys(contentObject)) {
             const value = contentObject[key];
             if (isObject(value)) {
-                result.push(new Node(this.path + '/' + key, value, this.host));
+                result.push(deriveNode(this, this.path + '/' + key, value, this.host));
             }
         }
         return result;
@@ -678,7 +679,7 @@ export class Node {
     private searchRoot(): Node {
         if (this.is('page') || this.is('asset')) {
             const content = isObject(this.value) ? this.value['jcr:content'] : undefined;
-            return new Node(this.path + '/jcr:content', content ?? null, this);
+            return deriveNode(this, this.path + '/jcr:content', content ?? null, this);
         }
         return this;
     }
@@ -769,6 +770,19 @@ export function visitForItem(
    Traversal methods
    ----------------- */
 
+/**
+ * Creates a node of the same class as `from`, so that `settings.model` methods stay available on derived nodes
+ *
+ * @param from - The node whose class (the model or `Node`) is used
+ * @param path - The path of the new node
+ * @param value - The JSON value of the new node
+ * @param host - The item root of the new node
+ * @returns The new node
+ */
+function deriveNode(from: Node, path: string, value: JcrValue, host?: Node): Node {
+    return new (from.constructor as NodeModel)(path, value, host);
+}
+
 function traverse(
     target: Node,
     host: Node,
@@ -806,7 +820,7 @@ function traverse(
         if (Array.isArray(entryValue)) {
             const breakingResults: unknown[] = [];
             for (const [i, element] of entryValue.entries()) {
-                const newResource = new Node(`${target.path}@${entryKey}[${i}]`, element, host);
+                const newResource = deriveNode(target, `${target.path}@${entryKey}[${i}]`, element, host);
                 const newResult = traverse(newResource, host, onError, ...processors);
                 isBreakingResult(newResult) && breakingResults.push(newResult);
             }
@@ -814,7 +828,7 @@ function traverse(
                 return breakingResults;
             }
         } else if (isObject(entryValue)) {
-            const newResource = new (target.constructor as NodeModel)(target.path + '/' + entryKey, entryValue, host);
+            const newResource = deriveNode(target, target.path + '/' + entryKey, entryValue, host);
             if (host && (newResource.is('page') || newResource.is('asset'))) {
                 // We should not traverse pages/assets that sit inside /jcr:content of other pages/assets, or else we
                 // may run into a loop or have duplicate results
@@ -825,7 +839,7 @@ function traverse(
                 return newResult;
             }
         } else if (entryValue !== undefined) {
-            const newResource = new Node(target.path + '@' + entryKey, entryValue, host);
+            const newResource = deriveNode(target, target.path + '@' + entryKey, entryValue, host);
             const newResult = traverse(newResource, host, onError, ...processors);
             if (isBreakingResult(newResult)) {
                 return newResult;

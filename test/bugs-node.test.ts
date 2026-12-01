@@ -77,6 +77,52 @@ test('KI-18: a string highlight marks all occurrences, case-insensitively', () =
     assert.equal(prop.getValue({ highlight: 'hel' }), '<mark>Hel</mark>lo <mark>hel</mark>lo');
 });
 
+test('T-NODE-MODEL-PROPAGATION (KI-05): nodes derived from a model instance keep its class', () => {
+    class Model extends Node {
+        custom() {
+            return 1;
+        }
+    }
+    type AnyNode = InstanceType<typeof Node>;
+    const page = new Model('/content/p', {
+        'jcr:primaryType': 'cq:Page',
+        'jcr:content': {
+            'jcr:primaryType': 'cq:PageContent',
+            title: 'T',
+            tags: ['a', 'b'],
+            root: { 'jcr:primaryType': 'nt:unstructured', child: { 'jcr:primaryType': 'nt:unstructured' } },
+        },
+    });
+    const deep = page.findNode((n) => n.getName() === 'child');
+    const derived: Record<string, AnyNode | null | undefined> = {
+        findNode: deep,
+        findNodes: page.findNodes(() => true)[0],
+        findProperty: page.findProperty((p) => p.getName() === 'title'),
+        findProperties: page.findProperties((p) => p.getName().startsWith('tags'))[1],
+        find: page.find(() => true),
+        findAll: page.findAll(() => true)[0],
+        getChild: page.getChild('root/child'),
+        getChildren: page.getChildren()[0],
+        getParent: deep?.getParent(),
+    };
+    for (const [method, node] of Object.entries(derived)) {
+        assert.ok(node, method);
+        assert.ok(node instanceof Model, `${method} keeps the model class`);
+        assert.equal((node as Model).custom(), 1, method);
+    }
+    const seen: boolean[] = [];
+    page.visit(function node(n: AnyNode) {
+        seen.push(n instanceof Model);
+    });
+    assert.ok(seen.length > 0 && seen.every(Boolean), 'framework descent');
+    const kinds: boolean[] = [];
+    page.visit(function property(n: AnyNode) {
+        kinds.push(n instanceof Model);
+    });
+    assert.ok(kinds.length > 0 && kinds.every(Boolean), 'property nodes incl. multi-value elements');
+    assert.equal(new Node('/x', { a: { b: {} } }).getChild('a')?.constructor, Node, 'base Node stays base Node');
+});
+
 test('reference options passed by the caller are not mutated', async () => {
     const options = { maxResults: 1 };
     const filter = () => true;
