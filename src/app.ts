@@ -64,15 +64,16 @@ class LazyProcessor extends Processor {
     );
 
     const scanPath = userData.settings.path;
-    const offline = isString(scanPath) && scanPath.startsWith('cache:');
+    const offline = userData.settings.cacheOnly === true || (isString(scanPath) && scanPath.startsWith('cache:'));
 
     net.enableLazyAuthentication();
     let contentProcessor: Processor = new LazyProcessor();
 
     let listing: Listing;
-    if (isString(scanPath) && offline) {
+    if (offline) {
         contentProcessor = new CacheProcessor();
-        listing = { [scanPath.replace(/^cache:/, '')]: [] };
+        const paths = (Array.isArray(scanPath) ? scanPath : [scanPath]).map((path) => path.replace(/^cache:/, ''));
+        listing = Object.fromEntries(paths.map((path) => [path, []]));
     } else {
         listing = await new LazyLister().getListing(true);
     }

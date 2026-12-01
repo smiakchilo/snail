@@ -66,9 +66,13 @@ export interface Settings {
      */
     url: string;
     /**
-     * Repository root or roots to scan; a string beginning with `cache:` reads only the local content cache
+     * Repository root or roots to scan; use `cacheOnly` to read only the local content cache
      */
     path: string | string[];
+    /**
+     * Whether to read only the local content cache instead of listing or downloading items
+     */
+    cacheOnly?: boolean;
     /**
      * `user:password` credentials for form login; without credentials, Adobe-hosted AEM uses browser sign-in
      */

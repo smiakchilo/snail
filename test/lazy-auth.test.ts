@@ -82,7 +82,8 @@ after(() => {
 
 async function run(
     options: {
-        path?: string;
+        path?: string | string[];
+        cacheOnly?: boolean;
         list?: string[];
         content?: string[];
         staleContent?: string[];
@@ -119,6 +120,7 @@ async function run(
 export const settings = ${JSON.stringify({
             url: options.savedSso ? `http://${host}:${(server.address() as AddressInfo).port}` : url,
             path: options.path ?? '/content/test',
+            ...(options.cacheOnly === undefined ? {} : { cacheOnly: options.cacheOnly }),
             ...(options.savedSso ? { proxy: proxyUrl } : { auth: 'user:pass' }),
             cacheResourceList: '1d',
             cacheResourceContent: '1d',
@@ -151,6 +153,17 @@ test('T-APP-LAZY-AUTH-CACHED: fresh list and content caches require no authentic
     } finally {
         rejectLogin = false;
     }
+});
+
+test('T-APP-CACHE-ONLY: cacheOnly scans cached content for configured roots without network requests', async () => {
+    const result = await run({
+        path: ['/content/test', '/content/other'],
+        cacheOnly: true,
+        content: ['content/test/home', 'content/other/about'],
+    });
+    assert.equal(result.code, 0, result.output);
+    assert.match(result.output, /2 item\(-s\) traversed/);
+    assert.deepEqual(result.requests, []);
 });
 
 test('T-APP-LAZY-AUTH-REQUEST: a list cache miss authenticates before listing', async () => {
