@@ -6,7 +6,10 @@ export function toCaption(value: string): string {
     if (/^[A-Z0-9]+$/.test(result)) {
         return result;
     }
-    result = value.replace(/([A-Z])(?![A-Z\s])/g, ' $1').trim();
+    result = result
+        .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+        .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+        .trim();
     return result.charAt(0).toUpperCase() + result.slice(1);
 }
 
@@ -50,32 +53,62 @@ function processAnchors(value: string): string {
     ) {
         return value;
     }
-    let result = value;
-    let hasEscapedMarks = false;
-    if (value.includes('<mark>')) {
-        result = result.replace(/<(\/?mark)>/g, '[$1]');
-        hasEscapedMarks = true;
+    const hasEscapedMarks = value.includes('<mark>');
+    const markedValue = hasEscapedMarks ? value.replace(/<(\/?mark)>/g, '[$1]') : value;
+    const plainOffsets: number[] = [];
+    const plainCharacters: string[] = [];
+    for (let index = 0; index < markedValue.length;) {
+        const marker = hasEscapedMarks ? /^\[\/?mark]/.exec(markedValue.slice(index)) : null;
+        if (marker) {
+            index += marker[0].length;
+        } else {
+            plainOffsets.push(index);
+            plainCharacters.push(markedValue.charAt(index));
+            index++;
+        }
     }
-    result = result.replace(
-        /https?:\/\/[^\s'"<>]+|(?<!\w)\/(?:apps|conf|content|etc|libs)(?:\/(?:\w+:)?[-\w%.:()]+)*/g,
-        (match: string, offset: number) => {
-            const trailingColon = match.startsWith('/') && match.endsWith(':');
-            const linkText = trailingColon ? match.slice(0, -1) : match;
-            let href = linkText.replace(/\[\/?mark]/g, '');
-            // Here we process a special case that may occur in the "obtainedVia" section where a page/asset address is
-            // followed by the internal node address, space-delimited
-            const trailingJcrContent = findTrailingJcrContentNode(result, offset + match.length);
-            if (trailingJcrContent) {
-                href += '/' + trailingJcrContent;
-            }
-            const anchor = `<a href="${processAnchorHref(href)}" target="_blank">${processAnchorText(linkText)}</a>`;
-            return addServiceLinks(anchor, href) + (trailingColon ? ':' : '');
-        },
-    );
-    if (hasEscapedMarks) {
-        result = result.replace(/\[(\/?mark)]/g, '<$1>');
+    const plainValue = plainCharacters.join('');
+    plainOffsets.push(markedValue.length);
+
+    const matches = [
+        ...plainValue.matchAll(
+            /https?:\/\/[^\s'"<>]+|(?<!\w)\/(?:apps|conf|content|etc|libs)(?:\/(?:\w+:)?[-\w%.:()]+)*/g,
+        ),
+    ];
+    let result = '';
+    let cursor = 0;
+    for (const match of matches) {
+        const matchText = match[0];
+        const matchIndex = match.index;
+        let start = plainOffsets[matchIndex] as number;
+        let end = plainOffsets[matchIndex + matchText.length] as number;
+        while (markedValue.slice(start - 6, start) === '[mark]') {
+            start -= 6;
+        }
+        while (markedValue.slice(end, end + 7) === '[/mark]') {
+            end += 7;
+        }
+        if (start < cursor) {
+            continue;
+        }
+
+        const trailingColon = matchText.startsWith('/') && matchText.endsWith(':');
+        let linkText = markedValue.slice(start, end);
+        if (trailingColon) {
+            linkText = linkText.replace(/:((?:\[\/mark])*)$/, '$1');
+        }
+        let href = trailingColon ? matchText.slice(0, -1) : matchText;
+        // In the "obtainedVia" section a page or asset address can be followed by its internal node path
+        const trailingJcrContent = findTrailingJcrContentNode(plainValue, matchIndex + matchText.length);
+        if (trailingJcrContent) {
+            href += '/' + trailingJcrContent;
+        }
+        const anchor = `<a href="${processAnchorHref(href)}" target="_blank">${processAnchorText(linkText)}</a>`;
+        result += markedValue.slice(cursor, start) + addServiceLinks(anchor, href) + (trailingColon ? ':' : '');
+        cursor = end;
     }
-    return result;
+    result += markedValue.slice(cursor);
+    return hasEscapedMarks ? result.replace(/\[(\/?mark)]/g, '<$1>') : result;
 }
 
 function findTrailingJcrContentNode(src: string, offset: number): string | undefined {
