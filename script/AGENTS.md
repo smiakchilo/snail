@@ -202,9 +202,10 @@ automatically. A one-column table collapses into a single row: use at least two 
 CSV specifics: the header is written with the first row, so a column first used in a later row is **dropped with
 an error** — declare all columns with `log.table(...)`. Repeating a label in one row stacks the values in one cell.
 
-Labels are turned into captions: a space is inserted before each capital letter (`pageTitle` → `Page Title`,
-`Size KB` → `Size K B`). Names given to `log.table` are used verbatim, so they must equal that caption form or an
-extra column appears. Simplest: use plain capitalised words (`'Page'`, `'Last modified'`) everywhere.
+Labels are turned into captions: camelCase gets spaces (`pageTitle` → `Page Title`), acronym runs stay together
+(`Size KB` → `Size KB`), and the first letter is capitalised. Names given to `log.table` are used verbatim, so they
+must equal that caption form or an extra column appears. Simplest: use plain capitalised words (`'Page'`,
+`'Last modified'`) everywhere.
 
 ## 8. Gotchas
 
@@ -217,9 +218,9 @@ extra column appears. Simplest: use plain capitalised words (`'Page'`, `'Last mo
 5. An item path containing `@` (`logo@2x.png`) makes `is('property')` true.
 6. `findReferences`/`findReferrers` only know items scanned in this run, find `/content/...` strings in any
    property (cut at the first `.`), and resolve after the whole scan. Set `references: true` when you use them.
-7. `highlight` marks inside URLs are broken by the automatic linking: highlight words, not URLs.
-8. `getResourceUrl(path)` treats a path outside the scanned roots as relative to the first root; build URLs to other
-   trees with `new URL(path + '.json', settings.url)`.
+7. Highlighting text inside an absolute URL keeps the URL auto-linked.
+8. `getResourceUrl(path)` treats absolute repository paths as absolute, including paths outside the scanned roots
+   (for example a DAM path); a relative path is appended to the first configured root.
 9. `fetchSync` blocks everything else while it waits; prefer `await fetch(...)` in an `async` handler.
 10. `maxParallel` must be set (the samples' `_setup.ts` sets 10); without it nothing is processed.
 

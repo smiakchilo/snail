@@ -54,9 +54,28 @@ test('auto-linking keeps namespace colons and does not change absolute URLs', as
     assert.match(html, /href="https:\/\/example\.com\/a:"/);
 });
 
-test('toCaption splits camelCase', async () => {
+test('T-LOG-CAPTION: camelCase splits without breaking acronym labels', async () => {
     const { toCaption } = await load<typeof import('../src/log/text-utils.ts')>('log/text-utils');
     assert.equal(toCaption('pageTitle'), 'Page Title');
+    assert.equal(toCaption('Size KB'), 'Size KB');
+    assert.equal(toCaption('URLName'), 'URL Name');
     assert.equal(toCaption('URL'), 'URL');
     assert.equal(toCaption('  some text '), 'Some text');
+});
+
+test('T-HTML-LINK-HIGHLIGHT: auto-linking keeps highlighted text inside an absolute URL', async () => {
+    const { toHtmlString } = await load<typeof import('../src/log/text-utils.ts')>('log/text-utils');
+    const protocol = toHtmlString('<mark>https</mark>://example.com/a');
+    const domain = toHtmlString('https://<mark>example</mark>.com/a');
+    const literalMarker = toHtmlString('https://example.com/[mark]');
+    assert.match(
+        protocol,
+        /<a href="https:\/\/example\.com\/a" target="_blank"><mark>https<\/mark>:\/\/example\.com<wbr>\/a<\/a>/,
+    );
+    assert.match(
+        domain,
+        /<a href="https:\/\/example\.com\/a" target="_blank">https:\/\/<mark>example<\/mark>\.com<wbr>\/a<\/a>/,
+    );
+    assert.match(literalMarker, /\[mark]/);
+    assert.doesNotMatch(literalMarker, /<mark>/);
 });

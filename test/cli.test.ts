@@ -11,15 +11,15 @@ import { createWorkspace, load, srcUrl } from './helpers.ts';
 const { parseArguments } = await load<typeof import('../src/cli.ts')>('cli');
 
 test('parseArguments: the script is the first plain argument, --no-open turns the browser off', () => {
-    assert.deepEqual(parseArguments(['hpe/x']), { script: 'hpe/x', open: true, unknown: [] });
-    assert.deepEqual(parseArguments(['hpe/x', '--no-open']), { script: 'hpe/x', open: false, unknown: [] });
-    assert.deepEqual(parseArguments(['--no-open', 'hpe/x']), { script: 'hpe/x', open: false, unknown: [] });
+    assert.deepEqual(parseArguments(['project/x']), { script: 'project/x', open: true, unknown: [] });
+    assert.deepEqual(parseArguments(['project/x', '--no-open']), { script: 'project/x', open: false, unknown: [] });
+    assert.deepEqual(parseArguments(['--no-open', 'project/x']), { script: 'project/x', open: false, unknown: [] });
     assert.deepEqual(parseArguments([]), { open: true, unknown: [] });
 });
 
 test('parseArguments: unknown options are reported instead of being taken for the script', () => {
-    assert.deepEqual(parseArguments(['--noopen', 'hpe/x', '--fast']), {
-        script: 'hpe/x',
+    assert.deepEqual(parseArguments(['--noopen', 'project/x', '--fast']), {
+        script: 'project/x',
         open: true,
         unknown: ['--noopen', '--fast'],
     });

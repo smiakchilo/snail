@@ -7,13 +7,14 @@ import { load } from './helpers.ts';
 const log = await load<typeof import('../src/log/log.ts')>('log/log');
 log.format('csv');
 
-test('T-LOG-CSV-REPEATED-LABEL, T-LOG-CSV-ESCAPING, T-LOG-CSV-HEADER-LATE-COLUMN', async () => {
+test('T-LOG-CSV-REPEATED-LABEL, T-LOG-CSV-ESCAPING, T-LOG-CSV-HEADER-LATE-COLUMN, T-LOG-CSV-CAPTION-MATCH', async () => {
     log.title('T');
-    log.table('Page', 'Component', 'Count');
+    log.table('Page', 'Component', 'Count', 'Size KB');
     log.cell('Page', '/a');
     log.cell('Component', 'x');
     log.cell('Component', 'y');
     log.cell('Count', 2);
+    log.cell('Size KB', 42);
     log.cell('Page', '/b');
     log.cell('Late', 'v');
     log.cell('Page', '/c');
@@ -31,11 +32,11 @@ test('T-LOG-CSV-REPEATED-LABEL, T-LOG-CSV-ESCAPING, T-LOG-CSV-HEADER-LATE-COLUMN
         text.split('[X]\n')[0],
         [
             '# T',
-            'Page,Component,Count',
-            '/a,"x\ny",2',
-            '/b,,',
-            '/c,"say ""hi"", then\r\nleave",',
-            '"/d ""quoted""",z note,7',
+            'Page,Component,Count,Size KB',
+            '/a,"x\ny",2,42',
+            '/b,,,',
+            '/c,"say ""hi"", then\r\nleave",,',
+            '"/d ""quoted""",z note,7,',
             '"plain, line"',
             '',
             '',

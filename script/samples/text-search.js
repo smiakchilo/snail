@@ -50,7 +50,7 @@ export function page(src) {
     for (const p of matches) {
         log.cell('Property', p.getPath());
         // Report cells are HTML: escape the value, then mark every match (a string highlight is case-insensitive).
-        // Avoid highlighting inside URLs: the report turns URLs into links, which breaks the marks
+        // The report keeps highlight marks intact when it turns an absolute URL into a link
         log.cell('Value', p.getValue({ escapeHtml: true, highlight: PHRASE, wrapIn: 'code' }));
     }
     return true;

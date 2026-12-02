@@ -67,9 +67,11 @@ test('KI-16: a password containing ":" is sent intact; session cookie and CRXDE 
     assert.match(probe?.cookie ?? '', /^login-token=abc123/);
 });
 
-test('KI-07: with several roots a path is resolved against the root that contains it', () => {
+test('T-NET-RESOURCE-URL-ABSOLUTE-PATH: absolute paths stay absolute and relative paths use the first root', () => {
     assert.equal(net.getResourceUrl('/content/b/x'), `${baseUrl}/content/b/x`);
     assert.equal(net.getResourceUrl('/content/a'), `${baseUrl}/content/a`);
+    assert.equal(net.getResourceUrl('/content/dam/a.png'), `${baseUrl}/content/dam/a.png`);
+    assert.equal(net.getResourceUrl('/content/a-archive/x'), `${baseUrl}/content/a-archive/x`);
     assert.equal(net.getResourceUrl('x'), `${baseUrl}/content/a/x`);
 });
 

@@ -26,7 +26,7 @@ export function activeSettings(): Settings {
 export type ScriptResolution = { found: true; path: string } | { found: false; reason: string };
 
 /**
- * Finds a script file for a name such as `hpe/pages` (`.ts`, `.js`, `.mts`, `.mjs` are tried in this order)
+ * Finds a script file for a name such as `project/pages` (`.ts`, `.js`, `.mts`, `.mjs` are tried in this order)
  * or a name that already has one of these extensions. Several matches are reported as ambiguous
  */
 export function resolveScript(basePath: string): ScriptResolution {

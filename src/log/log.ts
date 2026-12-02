@@ -30,8 +30,9 @@ export function cell(values: unknown[]): void;
  * Adds a labeled cell to the report table: the main way for a user script to emit data.
  * The label names the column and the first label that was used becomes the first column; a new table row starts
  * every time that first label recurs. Cells of other columns that were skipped in a row stay empty.
- * Labels are turned into captions: camelCase gets spaces (`pageTitle` becomes `Page title`) and the first letter is
- * capitalised, whereas all-caps labels are kept. Use the same label for the same column, and the caption form in
+ * Labels are turned into captions: camelCase gets spaces (`pageTitle` becomes `Page Title`), acronym runs are
+ * preserved (`Size KB` stays `Size KB`), and the first letter is capitalised. Use the same label for the same column,
+ * and the caption form in
  * `table()`
  *
  * HTML report: the values are joined with spaces and inserted as raw HTML (so escape untrusted text, for example
@@ -41,12 +42,12 @@ export function cell(values: unknown[]): void;
  * Writing the same label twice in one row stacks the values as sub-rows of the cell. When the value is an array,
  * each element becomes a numbered sub-row (`1. a`, `2. b`)
  *
- * CSV report: the values are joined with commas (the cell is quoted if the result contains a comma), and
- * writing the same label twice in one row overwrites the earlier value. The header lists only the columns known
+ * CSV report: several values in a cell are joined with line breaks and quoted as needed. Writing the same label
+ * twice in one row keeps both values, also separated by a line break. The header lists only the columns known
  * when the first row is written, so give them up front with `table()` if some rows skip cells
  *
  * @param label - The column name; if it is falsy the call is ignored
- * @param values - The cell contents; several values are joined with a space (HTML) or a comma (CSV)
+ * @param values - The cell contents; several values are joined with a space (HTML) or a line break (CSV)
  */
 export function cell(label: string, ...values: unknown[]): void;
 /**
@@ -270,7 +271,7 @@ function getFileAppender(): FileAppender {
 import open from 'open';
 
 for (let i = 0; i < 10; i++) {
-    htmlAppender.info('<li>Look more at /content/hpe/home.html</li>');
+    htmlAppender.info('<li>Look more at /content/site/home.html</li>');
     if (i === 5) {
         htmlAppender.info('<h3>That\'s other text</h3>');
     }
@@ -296,7 +297,7 @@ htmlAppender.cell('Content', 'Text 2');
 htmlAppender.cell('Other content', 'Text 3');
 htmlAppender.cell('Other content', 'Text 4');
 htmlAppender.footnote('This is almost for the last time');
-htmlAppender.cell('Other content', ['/content/hpe/us/en', 'Text 6']);
+htmlAppender.cell('Other content', ['/content/site/us/en', 'Text 6']);
 htmlAppender.footnote('This is truly the last time');
 htmlAppender.cell('Content', 'Text 7');
 htmlAppender.cell('Other content', { foo: 'bar', baz: 'qux' });
