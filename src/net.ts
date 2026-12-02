@@ -182,8 +182,8 @@ export function fetchSync(url: string): SyncResponse | null {
 /**
  * Builds the full URL of a resource on the AEM instance of the script (`settings.url`)
  *
- * @param path - A repository path (`/content/hpe/en/home`, optionally with an extension or selectors, for example
- * `.1.json`). A path that is not under one of the `settings.path` roots is treated as relative to the first root
+ * @param path - A repository path (`/content/site/en/home`, optionally with an extension or selectors, for example
+ * `.1.json`). Absolute paths are used as supplied; relative paths are appended to the first `settings.path` root
  * @returns The absolute URL
  */
 export function getResourceUrl(path: string): string {
@@ -191,9 +191,13 @@ export function getResourceUrl(path: string): string {
     const roots = (Array.isArray(settings.path) ? settings.path : [settings.path]).map((root) =>
         root.replace(/^cache:/, ''),
     );
-    const containingRoot = roots.find((root) => path.startsWith(root));
-    if (containingRoot !== undefined) {
-        return `${trimUrl(settings.url)}${path}`;
+    const baseUrl = trimUrl(settings.url);
+    if (path.startsWith('/')) {
+        return `${baseUrl}${path}`;
     }
-    return `${trimUrl(settings.url)}${roots[0] ?? ''}${path.startsWith('/') ? '' : '/'}${path}`;
+    const root = roots[0]?.replace(/\/$/, '') ?? '';
+    if (root) {
+        return `${baseUrl}${root}/${path}`;
+    }
+    return `${baseUrl}/${path}`;
 }
