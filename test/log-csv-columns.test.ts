@@ -7,7 +7,9 @@ import { load } from './helpers.ts';
 const log = await load<typeof import('../src/log/log.ts')>('log/log');
 log.format('csv');
 
-test('unlabeled cells get a positional "Column N" column and never shift labelled ones', async () => {
+test('unlabeled cells get a positional "Column N" column and never shift labelled ones', async (t) => {
+    const { ConsoleAppender } = await load<typeof import('../src/log/console-appender.ts')>('log/console-appender');
+    const errors = t.mock.method(ConsoleAppender.prototype, 'error', () => {});
     log.cell('First', 1);
     log.cell(2);
     log.cell('Third', 3);
@@ -23,8 +25,7 @@ test('unlabeled cells get a positional "Column N" column and never shift labelle
     log.cell(7);
     const [file] = await log.finalize();
     const text = readFileSync(file as string, 'utf8');
-    const [data = '', errors = ''] = text.split('\n\n[X]\n');
-    assert.equal(data, ['First,Column 2,Third,Column 4', '1,2,3,4', '10,20,"a\nb",40', '11,5,"x\ny",6'].join('\n'));
-    assert.equal(errors.split('\n').length, 1, 'the surplus unlabeled cell is reported once');
-    assert.match(errors, /unlabeled cell no\. 3.*after the header/);
+    assert.equal(text, ['First,Column 2,Third,Column 4', '1,2,3,4', '10,20,"a\nb",40', '11,5,"x\ny",6'].join('\n'));
+    assert.equal(errors.mock.callCount(), 1, 'the surplus unlabeled cell is reported once on the console');
+    assert.match(String(errors.mock.calls[0]?.arguments[0]), /unlabeled cell no\. 3.*after the header/);
 });

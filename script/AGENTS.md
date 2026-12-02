@@ -186,7 +186,7 @@ Property nodes have paths `node@name`; a multi-value property gives one node per
 | `log.footnote('label', text \| url)` | a click-to-expand note (or a link chip) on the last cell |
 | `log.info('text')` | a plain line between tables (`'- x'` bullet, `'#x'` numbered); also printed to the console |
 | `log.title('text')` | the report title |
-| `log.warn(...)` / `log.error(...)` | console plus a notification block at the end of the report |
+| `log.warn(...)` / `log.error(...)` | console only (yellow/red); neither is included in HTML or CSV |
 | `log.screen(...)` / `log.debug(...)` | console only |
 
 Idioms:
@@ -200,7 +200,7 @@ values (`0`, `false`, `''`) render blank, so pass numbers as strings (`String(n)
 automatically. A one-column table collapses into a single row: use at least two columns.
 
 CSV specifics: the header is written with the first row, so a column first used in a later row is **dropped with
-an error** — declare all columns with `log.table(...)`. Repeating a label in one row stacks the values in one cell.
+an error on the console only** — declare all columns with `log.table(...)`. Repeating a label in one row stacks the values in one cell.
 
 Labels are turned into captions: camelCase gets spaces (`pageTitle` → `Page Title`), acronym runs stay together
 (`Size KB` → `Size KB`), and the first letter is capitalised. Names given to `log.table` are used verbatim, so they

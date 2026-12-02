@@ -74,16 +74,12 @@ export function debug(...args: unknown[]): void {
 }
 
 /**
- * Reports an error: prints it to the console in red and adds it to the report. The run continues.
- * In an HTML report errors are collected in a notifications block at the end; in CSV they are written after the
- * data under a `[X]` line
+ * Reports an error to the console only, in red; nothing goes to the report. The run continues
  *
- * @param args - The message parts, joined with spaces; the call is ignored for the report when the first part is
- * falsy
+ * @param args - The message parts, joined with spaces
  */
 export function error(...args: unknown[]): void {
     consoleAppender.error(...args);
-    getFileAppender().error(...args);
 }
 
 /**
@@ -184,16 +180,12 @@ export function title(...args: unknown[]): void {
 }
 
 /**
- * Reports a warning: prints it to the console in yellow and adds it to the report. The run continues.
- * In an HTML report warnings are collected in a notifications block at the end; in CSV they are written
- * after the data under a `[X]` line, together with errors
+ * Reports a warning to the console only, in yellow; nothing goes to the report. The run continues
  *
- * @param args - The message parts, joined with spaces; the call is ignored for the report when the first part is
- * falsy
+ * @param args - The message parts, joined with spaces
  */
 export function warn(...args: unknown[]): void {
     consoleAppender.warn(...args);
-    getFileAppender().warn(...args);
 }
 
 /* -------------------------

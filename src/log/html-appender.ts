@@ -14,7 +14,6 @@ export class HtmlAppender extends FileAppender {
     private readonly headerAppender: HeaderAppender;
     private readonly plainAppender: PlainAppender;
     private readonly tableAppender: TableAppender;
-    private readonly errorAppender: ErrorAppender;
 
     constructor(filePath: string) {
         super(filePath);
@@ -25,7 +24,6 @@ export class HtmlAppender extends FileAppender {
         this.headerAppender = new HeaderAppender(this.writer, header);
         this.plainAppender = new PlainAppender(this.writer);
         this.tableAppender = new TableAppender(this.writer);
-        this.errorAppender = new ErrorAppender();
     }
 
     cell(...args: unknown[]): void {
@@ -47,13 +45,6 @@ export class HtmlAppender extends FileAppender {
         this.headerAppender.end();
         this.plainAppender.end();
         this.tableAppender.append(label, content);
-    }
-
-    error(...args: unknown[]): void {
-        if (args.length === 0 || !args[0]) {
-            return;
-        }
-        this.errorAppender.append(`<p class="error">${toHtmlString(...args)}</p>`);
     }
 
     footnote(...args: unknown[]): void {
@@ -109,21 +100,11 @@ export class HtmlAppender extends FileAppender {
         this.headerAppender.title = args.map((a) => String(a)).join(' ');
     }
 
-    warn(...args: unknown[]): void {
-        if (args.length === 0 || !args[0]) {
-            return;
-        }
-        this.errorAppender.append(`<p class="warn">${toHtmlString(...args)}</p>`);
-    }
-
     async end(): Promise<number> {
         this.headerAppender.end();
         this.plainAppender.end();
         this.tableAppender.end();
         this.writer.write('\n');
-        if (this.errorAppender.hasContent()) {
-            this.writer.write(`<div class="notifications">${this.errorAppender.content.join('')}</div>`);
-        }
         this.writer.write(footer);
         await endStream(this.writer);
         return this.writer.bytesWritten;
@@ -380,17 +361,5 @@ class TableAppender {
             }
         });
         return maxHeight;
-    }
-}
-
-class ErrorAppender {
-    readonly content: string[] = [];
-
-    append(value: unknown): void {
-        this.content.push(String(value));
-    }
-
-    hasContent(): boolean {
-        return this.content.length > 0;
     }
 }

@@ -7,7 +7,9 @@ import { load } from './helpers.ts';
 const log = await load<typeof import('../src/log/log.ts')>('log/log');
 log.format('csv');
 
-test('T-LOG-CSV-REPEATED-LABEL, T-LOG-CSV-ESCAPING, T-LOG-CSV-HEADER-LATE-COLUMN, T-LOG-CSV-CAPTION-MATCH', async () => {
+test('T-LOG-CSV-REPEATED-LABEL, T-LOG-CSV-ESCAPING, T-LOG-CSV-HEADER-LATE-COLUMN, T-LOG-CSV-CAPTION-MATCH', async (t) => {
+    const { ConsoleAppender } = await load<typeof import('../src/log/console-appender.ts')>('log/console-appender');
+    const errors = t.mock.method(ConsoleAppender.prototype, 'error', () => {});
     log.title('T');
     log.table('Page', 'Component', 'Count', 'Size KB');
     log.cell('Page', '/a');
@@ -29,7 +31,7 @@ test('T-LOG-CSV-REPEATED-LABEL, T-LOG-CSV-ESCAPING, T-LOG-CSV-HEADER-LATE-COLUMN
     const text = readFileSync(file as string, 'utf8');
 
     assert.equal(
-        text.split('[X]\n')[0],
+        text,
         [
             '# T',
             'Page,Component,Count,Size KB',
@@ -38,11 +40,8 @@ test('T-LOG-CSV-REPEATED-LABEL, T-LOG-CSV-ESCAPING, T-LOG-CSV-HEADER-LATE-COLUMN
             '/c,"say ""hi"", then\r\nleave",,',
             '"/d ""quoted""",z note,7,',
             '"plain, line"',
-            '',
-            '',
         ].join('\n'),
     );
-    const errors = (text.split('[X]\n')[1] ?? '').split('\n');
-    assert.equal(errors.length, 1, 'a late column is reported once, not per value');
-    assert.match(errors[0] as string, /column "Late".*after the header.*log\.table/);
+    assert.equal(errors.mock.callCount(), 1, 'a late column is reported once on the console, not per value');
+    assert.match(String(errors.mock.calls[0]?.arguments[0]), /column "Late".*after the header.*log\.table/);
 });

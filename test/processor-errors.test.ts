@@ -31,8 +31,10 @@ export function after() { log.info('after ran'); }
 `,
 );
 
-test('T-PROC-USERSCRIPT-THROWS-ISOLATED: failed items do not prevent the partial report', async () => {
+test('T-PROC-USERSCRIPT-THROWS-ISOLATED: failed items do not prevent the partial report', async (t) => {
     const log = await load<typeof import('../src/log/log.ts')>('log/log');
+    const { ConsoleAppender } = await load<typeof import('../src/log/console-appender.ts')>('log/console-appender');
+    const errors = t.mock.method(ConsoleAppender.prototype, 'error', () => {});
     const { readUserData } = await load<typeof import('../src/user.ts')>('user');
     const { CacheProcessor } =
         await load<typeof import('../src/processor/processor-cache.ts')>('processor/processor-cache');
@@ -52,9 +54,10 @@ test('T-PROC-USERSCRIPT-THROWS-ISOLATED: failed items do not prevent the partial
     const [file] = await log.finalize();
     assert.ok(file);
     const report = readFileSync(file, 'utf8');
-    assert.match(report, /\/content\/test\/ok/);
-    assert.match(report, /after ran/);
-    assert.match(report, /\/content\/test\/sync.*sync failure/);
-    assert.match(report, /\/content\/test\/async.*async failure/);
-    assert.match(report, /\/content\/test\/preprocess.*preprocessor failure/);
+    assert.equal(report, 'Page\n/content/test/ok\nafter ran');
+    const messages = errors.mock.calls.map((call) => call.arguments.join(' ')).join('\n');
+    assert.equal(errors.mock.callCount(), 3);
+    assert.match(messages, /\/content\/test\/sync.*sync failure/);
+    assert.match(messages, /\/content\/test\/async.*async failure/);
+    assert.match(messages, /\/content\/test\/preprocess.*preprocessor failure/);
 });

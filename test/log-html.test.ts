@@ -5,7 +5,10 @@ import { load, normalizeHtml } from './helpers.ts';
 
 const log = await load<typeof import('../src/log/log.ts')>('log/log');
 
-test('html report: table, auto-links, footnotes, plain items, notifications', async () => {
+test('html report: table, auto-links, footnotes, plain items, console-only diagnostics', async (t) => {
+    const { ConsoleAppender } = await load<typeof import('../src/log/console-appender.ts')>('log/console-appender');
+    const errors = t.mock.method(ConsoleAppender.prototype, 'error', () => {});
+    const warnings = t.mock.method(ConsoleAppender.prototype, 'warn', () => {});
     log.title('Findings');
     log.info('# first');
     log.info('# second');
@@ -35,11 +38,14 @@ test('html report: table, auto-links, footnotes, plain items, notifications', as
     assert.match(html, /<note>why<\/note><note-content><h5>why<\/h5>because/);
     assert.match(html, /1\. a/);
     assert.match(html, /2\. b/);
-    assert.match(html, /<p class="warn">careful<\/p>/);
-    assert.match(html, /<p class="error">broken<\/p>/);
-    assert.match(
-        html,
-        /<p class="error">Error processing <a href="http:\/\/localhost:4502\/content\/site\/en\.html\?wcmmode=disabled"[^>]*>\/content<wbr>\/site<wbr>\/en<\/a><wbr><note><a href="http:\/\/localhost:4502\/editor\.html\/content\/site\/en\.html"[^>]*>edit<\/a><\/note><note><a href="http:\/\/localhost:4502\/crx\/de\/index\.jsp#\/content\/site\/en"[^>]*>crx<\/a><\/note><wbr>: Blank response<\/p>/,
+    assert.doesNotMatch(html, /<div class="notifications">|careful|broken|Blank response/);
+    assert.deepEqual(
+        warnings.mock.calls.map((call) => call.arguments),
+        [['careful']],
+    );
+    assert.deepEqual(
+        errors.mock.calls.map((call) => call.arguments),
+        [['broken'], ['Error processing /content/site/en: Blank response']],
     );
     assert.equal((html.match(/<tr><th class="ord">/g) ?? []).length, 1);
     assert.equal((html.match(/<td class="ord">/g) ?? []).length, 2);

@@ -30,14 +30,13 @@ export class CsvAppender extends FileAppender {
      */
     private readonly unlabeledColumns: number[] = [];
     private unlabeledInRow = 0;
-    private readonly errors: string[] = [];
     private readonly reportedColumns = new Set<string>();
     private readonly notify: (message: string) => void;
     private readonly writer: fs.WriteStream;
 
     /**
      * @param filePath - The file to write
-     * @param notify - Called with a message that must reach the user at once, besides the report's error list
+     * @param notify - Called with an error message that must reach the console, not the report
      */
     constructor(filePath: string, notify: (message: string) => void = () => {}) {
         super(filePath);
@@ -124,13 +123,6 @@ export class CsvAppender extends FileAppender {
         return this.columns.length - 1;
     }
 
-    error(...args: unknown[]): void {
-        if (args.length === 0 || !args[0]) {
-            return;
-        }
-        this.errors.push(args.map((a) => String(a)).join(' '));
-    }
-
     footnote(...args: unknown[]): void {
         if (args.length === 0 || !args[0]) {
             return;
@@ -174,16 +166,8 @@ export class CsvAppender extends FileAppender {
         this.writeLine('# ' + args.map((a) => String(a).replace(/\s+/g, ' ')).join(' '), false);
     }
 
-    warn(...args: unknown[]): void {
-        this.error(...args);
-    }
-
     async end(): Promise<number> {
         this.flushRow();
-        if (this.errors.length) {
-            this.writeLine('\n[X]');
-            this.writeLine(this.errors.join('\n'));
-        }
         await endStream(this.writer);
         return this.writer.bytesWritten;
     }
@@ -200,7 +184,6 @@ export class CsvAppender extends FileAppender {
     }
 
     private reportError(message: string): void {
-        this.errors.push(message);
         this.notify(message);
     }
 

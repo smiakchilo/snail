@@ -53,7 +53,7 @@ export function after(settings: Settings) {}    // optional, once, after everyth
 | `cacheResourceList` | span \| `true` \| falsy | disabled | TTL of the path-list cache |
 | `cacheResourceContent` | span \| `true` \| falsy | disabled | TTL of each item's content cache, measured from its file modification time; failed retrievals leave the old file and date unchanged |
 | `storagePath` | string | `~/.snail` | Cache base directory |
-| `format` | `'html'` \| `'csv'` | `'html'` | Report format (can also be set from code via `log.format('csv')` in `before()` — must happen before the first file-bound log call, e.g. before any `log.error`) |
+| `format` | `'html'` \| `'csv'` | `'html'` | Report format (can also be set from code via `log.format('csv')` in `before()` — must happen before the first file-bound log call, e.g. before any `log.cell`) |
 | `model` | class extending `Node` | `Node` | Class used for the **item root** node (page/asset) passed to `page()/asset()` |
 | `preprocessor` | `async (path, content) => content` | none | Transform/enrich the item JSON. The cache stores the **raw** download and the preprocessor runs on every read (download and cache hit), so it need not be idempotent. If it sets `content._error` or throws, the item is skipped and reported once, and the cache is left untouched. Its result must still be a JCR object (have `jcr:primaryType`) |
 | `env` | string | — | Not read by the CLI; consumed by a project's own `settings()` helper (`_setup.ts`) |
@@ -144,12 +144,16 @@ Signatures: `findReferences(filterOrOptions?, options?)` and `findReferrers(filt
 | `log.info(...)`, `log.file(...)` | `info` yes, `file` no | plain item | `'#text'`/`<li>` → numbered list; `'- text'`/`'* text'` → bullet; else paragraph. An object argument → one cell per key. CSV: a quoted line |
 | `log.title(text)` | — | report title (`<title>` + `<h1>`) | HTML only sensibly; in CSV it becomes a `# text` line before the header |
 | `log.screen(...)` / `log.debug(...)` | yes (gray) | — | Console-only diagnostics |
-| `log.warn(...)`, `log.error(...)` | yes | notifications block at end (CSV: after `[X]`) | |
+| `log.warn(...)`, `log.error(...)` | yes (yellow/red) | — | Console-only diagnostics; the run continues |
 | `log.progress(...)` | yes (throttled) | — | Framework progress line |
 | `log.format('csv'\|'html')` | | | Select report format |
 | `log.withSpinner(fn, message)` | yes | — | Wraps an async function with a status line |
 
 ## 6. Row/cell semantics (critical)
+
+Migration note: errors and warnings now go only to the console, including CSV header/late-column errors.
+HTML notifications and the CSV `[X]` footer are no longer emitted. `log.error` and `log.warn` do not create
+a report or lock its format; use `log.file` or `log.cell` if a diagnostic is intentionally part of your results.
 
 HTML (`TableAppender`) **[verified]**:
 - Columns are created in order of first appearance of each label (`toCaption` capitalises the first letter and splits camelCase: `'pageTitle'` → `'Page Title'`; acronym runs stay together, so `'Size KB'` stays `'Size KB'`). After a 10 MB flush, new columns can no longer be added to the written part of the table.
@@ -162,10 +166,10 @@ HTML (`TableAppender`) **[verified]**:
 CSV (`CsvAppender`) **[verified]**:
 - A row is flushed when the **first** column's label is written again, or on `info`/end.
 - **Same label twice in a row → every value is kept**, joined with a line break inside the one quoted cell (the HTML report stacks them the same way). To emit several records per page instead, write the complete record again, starting with the first column.
-- The header is written with the first row. A labelled cell whose column is **not** in it is **dropped**, with one error per column (report `[X]` list and console); declare all columns before the first row with `log.table(...)` when some appear only in later rows. Short rows are padded with empty cells.
+- The header is written with the first row. A labelled cell whose column is **not** in it is **dropped**, with one error per column on the console only; declare all columns before the first row with `log.table(...)` when some appear only in later rows. Short rows are padded with empty cells.
 - Unlabeled cells (`log.cell(5)`) get their own column named `Column <position>` (e.g. `First,Column 2,Third,Column 4`). They are matched by order within the row: the n-th unlabeled cell of a row belongs to the n-th unlabeled column, so they never shift labelled cells. An unlabeled cell with no column once the header is written is dropped with an error. A row starts when the first **labelled** column recurs.
 - Several values for one cell (`log.cell('Tags', ['x','y'])` or `log.cell('Tags', 'x', 'y')`) are stacked one per line in the cell, like repeated labels.
-- Cells, header and `log.info` lines are quoted per RFC 4180 (`,`, `"`, CR and LF trigger quoting; quotes are doubled). `log.title` is a `# text` line before the header; the `[X]` error footer follows the data after a blank line.
+- Cells, header and `log.info` lines are quoted per RFC 4180 (`,`, `"`, CR and LF trigger quoting; quotes are doubled). `log.title` is a `# text` line before the header; errors and warnings add no footer.
 
 Idioms
 - One row per page with N matches (HTML): `log.cell('Page', path)` once, then `log.cell('Component', p)` per match.
