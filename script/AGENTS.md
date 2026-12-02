@@ -1,0 +1,261 @@
+# AGENTS.md — writing Snail CLI user scripts
+
+Read this file first when your task is to **write, adapt or run a user script** (a "Snail script"). It is
+self-contained for that job. If you are changing the CLI itself (`src/`), read the root `AGENTS.md` instead.
+
+**First thing to check:** open `script/samples/_setup.ts`. If it still holds the WKND demo values
+(`SITE_ROOT = '/content/wknd/us/en'`, `url: 'http://localhost:4502'`), the project is not set up for the user's own
+site yet: run the onboarding in §3 before writing scripts.
+
+## 1. What a script is
+
+Snail CLI is a client-side, read-only crawler for Adobe Experience Manager (AEM). It lists the pages (`cq:Page`) or
+assets (`dam:Asset`) under one or more paths, downloads each one's content tree as JSON, and hands it to your script.
+Your script decides what to report; the CLI writes an HTML (default) or CSV report and opens it in the browser.
+
+A script is one ES module, `.ts` or `.js`, in `script/<project>/<name>.ts|js`. It needs no deployment and changes
+nothing on the server. Terminology: *item* = a downloaded page or asset; *station* = any node or property inside it.
+
+## 2. Ground rules
+
+1. **Read-only.** Scripts only read. Never send POST/PUT/DELETE or anything else that changes content. `fetch` and
+   `fetchSync` from the API are for GET requests.
+2. **Ask before touching a real server.** A run logs in with real credentials and sends many parallel requests. Do
+   not start a run against an environment without the user's explicit permission for that run; prefer an offline
+   check (§9). Never run against production with a high `maxParallel`.
+3. **No secrets in scripts or in git.** Connection data (`url`, `auth`, `proxy`) lives in the `ENVIRONMENTS` of
+   `_setup.ts`. Never print it in chat or logs, and never commit real credentials (§3, "Credentials").
+4. Do not edit `src/`; the public API is everything exported by `src/api.ts`. Use nothing else from `src/`.
+5. Node ≥ 22.18. TypeScript runs without a build step, so only *erasable* syntax: no `enum`, no `namespace`, no
+   constructor parameter properties. Use `import type` for type-only imports.
+
+## 3. Onboarding: set up the project (setup wizard)
+
+`script/samples/_setup.ts` is the **single setup file** of the project: environments, shared settings, site
+constants and the node model. Edit it **directly** (no copies, no separate local file). New scripts go next to it in
+the same folder (they import `./_setup.ts`); the WKND samples there can be kept as examples or deleted.
+
+Run these steps in order. In steps 2-3 act as a wizard: **ask the user** with the ask-user tool (never as plain
+text), one topic per form, offering a sensible default for every question, and only ask what you cannot read from the
+repository. Write down nothing the user has not answered; do not guess URLs, paths or credentials.
+
+1. **Check the state.** Read `_setup.ts` (see the note at the top of this file). Run `npm install` if
+   `node_modules` is missing. Node must be ≥ 22.18.
+2. **Interview: connection** (feeds `ENVIRONMENTS` and `COMMON`)
+   - Which AEM instance(s): a name and base URL for each (local SDK `http://localhost:4502`, Cloud Service author
+     `https://author-pXXXXX-eXXXXXX.adobeaemcloud.com`, on-premise author, publish)? Scripts select an environment by
+     its name with `env`, so ask for the names the user will type (`local`, `dev`, `qa`...). Which one do the sample
+     scripts use (set it as their `env` and keep it first in `ENVIRONMENTS`)?
+   - How to sign in. Local and on-premise: `auth: 'user:password'`. Adobe-hosted `*.adobeaemcloud.com`: leave `auth`
+     out, a browser window opens for single sign-on. Is a proxy needed (`proxy`)?
+   - Credentials: see "Credentials" below before writing any.
+   - Cache lifetime: `cacheResourceList` (how long a list of pages is reused) and `cacheResourceContent` (how long
+     downloaded content is reused). Default `'1d'`; shorter means fresher but slower runs and more server load,
+     longer means the reverse. Values like `'30min'`, `'1d'`, `'7d'`.
+   - Load: `maxParallel` (parallel requests, default 10). Suggest 3-5 for a shared or production server.
+   - Preferred report format as the default (`format: 'html'` for reading, `'csv'` for spreadsheets), optional.
+3. **Interview: the site** (feeds the site data and `ProjectNode`)
+   - The content root(s) of the pages to scan, for `SITE_ROOT` (e.g. `/content/mysite/en`), and of the assets, for
+     `DAM_ROOT` (e.g. `/content/dam/mysite`). More than one root? Add constants.
+   - The components the user cares about (resource types such as `mysite/components/teaser`) for `COMPONENTS`;
+     it may be left short and extended per script.
+   - The public site URL and how a page path maps to it, for `getPublishUrl()`.
+   - Paths that hold test or sandbox content, for `isTest()`.
+   - Where redirects are stored, if not in `cq:redirectTarget`: then override `isRedirected()`.
+   - Anything else that makes a page "live" in this project: extend `isPublished()`.
+4. **Edit `_setup.ts`** with the answers. Keep its four numbered sections and banners. Keep `settings()` and the
+   `ProjectNode` name (the samples import them). If the sample scripts stay, update the `env: 'local'` line in each
+   to an environment that exists. Remove demo values that the answers replace; do not leave WKND data
+   mixed with the user's.
+5. **Verify offline.** `npm run typecheck` must be clean. No network is needed for it.
+6. **First run, with permission.** Ask the user to approve a first run (§2.2), preferably over a small subtree
+   (`path: '<one section of the site>'`) and `maxParallel` of 3-5. Run
+   `npm run snail -- samples/<name> --no-open` and read the printed report path. Confirm that sign-in, listing and
+   downloading work and that the cache fills `<storagePath>` (default `~/.snail`). Further runs of the same script
+   can use `cacheOnly: true` (§9).
+7. **First script.** Ask what the user wants to find or report; pick the closest sample (§10), copy it, adapt it and
+   check it offline (§9) before any further online run.
+
+Credentials: `script/samples/` is tracked by git, so a password written into `_setup.ts` can be committed by
+accident. Ask the user which they prefer and record the answer: (a) read it from an environment variable, e.g.
+`auth: process.env.AEM_AUTH` (recommended; the user sets the variable outside the repository), (b) write it into
+`_setup.ts` and keep that change out of every commit. Never repeat a credential in chat, logs or documentation.
+
+Commands used later:
+
+```powershell
+npm run snail -- samples/<name> --no-open     # REAL SERVER: ask first (§2.2); prints the report path
+npm run typecheck                             # type-checks every .ts script
+```
+- `npm run snail -- <project>/<name>` resolves `script/<project>/<name>.ts`, then `.js`, `.mts`, `.mjs`. If both
+  `.ts` and `.js` exist the runner refuses to guess. `node script/<project>/<name>.ts` works too (the `autorun` line).
+- `--no-open` prints the report path instead of opening the browser. Unknown options exit with code 1.
+- File names: kebab-case and descriptive. A leading `_` marks helpers (`_setup.ts`); they are not run as scripts.
+
+## 4. Script anatomy
+
+```ts
+import { autorun, log } from '../../src/api.ts';      // the whole public API; .js scripts use the same import
+import type { Settings } from '../../src/api.ts';
+import { SITE_ROOT, type ProjectNode } from './_setup.ts';
+
+/* -------
+   Autorun
+   ------- */
+
+autorun(import.meta.url);                               // keep: lets `node <script>` start the CLI
+
+/* --------
+   Settings
+   -------- */
+
+export const settings = (await import('./_setup.ts')).settings({
+    env: 'local',                                       // which environment of _setup.ts to run against
+    path: SITE_ROOT,                                    // required: string or string[] of content roots
+    // format: 'csv',  cacheOnly: true,  excludePath: ['**/sandbox/**'],  references: true
+});
+
+/* -------
+   Scripts
+   ------- */
+
+export function before(settings: Settings) {}          // optional, once before the first item
+export function page(src: ProjectNode) {}              // each page   (also: asset, node | resource, property)
+export function after(settings: Settings) {}           // optional, once at the end: emit aggregates here
+```
+- Keep the three banners (`Autorun`, `Settings`, `Scripts`); they are the project's template.
+- In a `.js` script drop the type annotations and the `import type` line.
+- `settings` must be an exported **object**. The project's `settings()` helper merges the shared defaults, the
+  environment named by `env` and your options; see the settings table in `docs/USER-SCRIPT-API.md` §2. Every script
+  should name its `env` explicitly: switching between local, DEV and the like is a one-word edit (the sample scripts
+  use `env: 'local'`); without `env` the first environment of `_setup.ts` is used. Useful keys: `path`,
+  `excludePath` (POSIX globs),
+  `format` (`'html'` | `'csv'`), `cacheOnly`, `references`, `maxParallel`, `model`, `preprocessor`,
+  `cacheResourceList` / `cacheResourceContent` (cache lifetime, e.g. `'1d'`).
+
+## 5. Dispatch and traversal (the rules that surprise people)
+
+- Handlers are found **by function name**: export functions literally named `before`, `after`, `page`, `asset`,
+  `node`, `resource` (same as `node`) or `property`. `export { foo as page }` is **not** recognised.
+- For each item the CLI calls `page` (or `asset`), then `node`, then `resource`; a truthy result ends that chain.
+  Then it walks down into the item's children and calls `node`/`resource`/`property` for each station.
+- **Descent stops when a handler returns anything other than `undefined`** — `true`, `false`, `0`, `null` and **any
+  Promise**, so every `async` handler stops descent. The common pattern is therefore one `page()` (often `async`)
+  that searches its own subtree with `src.findNodes(...)` / `src.findProperties(...)` and returns `true`.
+- Return nothing from `page()` when you want the CLI to call your `node()`/`property()` for every station
+  (`samples/property-visitor.js`).
+- A thrown error is logged with the item path; other items continue and the report is still written.
+- `async` handlers are awaited before `after()` runs.
+
+## 6. `Node` API cheat-sheet
+
+Full reference: `docs/USER-SCRIPT-API.md` §4. On a page or asset, reading and searching happen in `jcr:content`.
+
+| Need | Use |
+|---|---|
+| Components matching a condition | `src.findNodes((n) => n.getResourceType() === 'x/components/teaser')` |
+| First match | `src.findNode(fn)`; properties: `findProperties(fn)` / `findProperty(fn)`; both: `findAll` / `find` |
+| Text anywhere in a node or property | `n.containsText('phrase')` or a RegExp **without** the `g` flag |
+| Has a property | `n.containsProperty('name', value?, 'exact'?)` |
+| Read a value | `n.get('jcr:title')`, nested `n.get('image/fileReference')` (raw JSON; arrays for multi-value) |
+| Property value for a report | `p.getValue({ escapeHtml: true, highlight: 'phrase', wrapIn: 'code' })` |
+| Identity | `getPath()`, `getName()`, `getResourceType()`, `getTemplate()`, `getTitle()`, `getPrimaryType()` |
+| Type checks | `n.is('page' \| 'asset' \| 'node' \| 'property' \| '<primary type>')`, `isActivated()`, `isPublished()`, `isRedirected()` |
+| Tree | `getChild('a/b')`, `getChildren()`, `getParent()`, `getAncestor(depth)`, `getNextSibling()`, `getPage()` |
+| Links between pages (async) | `await src.findReferences(filter?, { maxDepth, maxResults })`, `findReferrers(...)` |
+| Raw JSON | `n.getContentObject()` |
+| HTTP GET of anything else | `await fetch(url)` (from the API; sends the session cookie, so only your AEM host) |
+
+Domain model: the project's `_setup.ts` defines `ProjectNode extends Node` (samples: `getPublishUrl()`, `isTest()`
+and an `isPublished()` that adds `isTest()` to the built-in one) and sets it as `settings.model`. The built-in `Node`
+already has `isActivated()`, `isRedirected()` (`cq:redirectTarget`) and `isPublished()` (a page that is activated and
+not redirected); override them in `ProjectNode` with the `override` keyword when the site differs (call
+`super.isPublished()` to extend it; `isPublished()` uses `isRedirected()`, so overriding that one is enough for
+redirects). Every node you receive — search results, parents, children, property nodes, reference results — is an
+instance of the model. In TypeScript they are typed `Node`, so cast: `n as ProjectNode`. Methods must work on any
+node, property nodes included.
+
+Property nodes have paths `node@name`; a multi-value property gives one node per element, named `name[0]`, `name[1]`.
+
+## 7. Reporting with `log`
+
+| Call | Effect |
+|---|---|
+| `log.cell('Label', value)` | writes a cell; **a new row starts when the first column's label is written again** |
+| `log.table('A', 'B', …)` | declares the columns and their order up front (needed in CSV, see below) |
+| `log.footnote('label', text \| url)` | a click-to-expand note (or a link chip) on the last cell |
+| `log.info('text')` | a plain line between tables (`'- x'` bullet, `'#x'` numbered); also printed to the console |
+| `log.title('text')` | the report title |
+| `log.warn(...)` / `log.error(...)` | console plus a notification block at the end of the report |
+| `log.screen(...)` / `log.debug(...)` | console only |
+
+Idioms:
+- **One row per match:** write the complete record each time, starting with the first column (`log.cell('Page', …)`).
+- **One row per page with several matches (HTML):** write `Page` once, then `log.cell('Component', x)` per match;
+  the values stack inside the cell.
+- **Aggregates:** collect into module-level `Map`s in `page()`, emit rows in `after()`.
+
+HTML specifics: cell text is **raw HTML**: escape untrusted strings with `getValue({ escapeHtml: true })`. Falsy
+values (`0`, `false`, `''`) render blank, so pass numbers as strings (`String(n)`). Paths and URLs become links
+automatically. A one-column table collapses into a single row: use at least two columns.
+
+CSV specifics: the header is written with the first row, so a column first used in a later row is **dropped with
+an error** — declare all columns with `log.table(...)`. Repeating a label in one row stacks the values in one cell.
+
+Labels are turned into captions: a space is inserted before each capital letter (`pageTitle` → `Page Title`,
+`Size KB` → `Size K B`). Names given to `log.table` are used verbatim, so they must equal that caption form or an
+extra column appears. Simplest: use plain capitalised words (`'Page'`, `'Last modified'`) everywhere.
+
+## 8. Gotchas
+
+1. Every `async` handler stops descent (§5). Search with `find*` inside `page()` instead of relying on `node()`.
+2. A RegExp with the `g` flag is stateful: reusing it in `containsText` skips matches. Drop the `g`.
+3. Nodes returned by `getParent()`, `getAncestor()` and `getNextSibling()` have paths **without** `/jcr:content`,
+   and children of the item root have no parent. Build report paths from nodes returned by `find*`
+   (`samples/component-after-component.ts`).
+4. `getParent()` of a component directly under `jcr:content`, or of a property of `jcr:content`, is `null`.
+5. An item path containing `@` (`logo@2x.png`) makes `is('property')` true.
+6. `findReferences`/`findReferrers` only know items scanned in this run, find `/content/...` strings in any
+   property (cut at the first `.`), and resolve after the whole scan. Set `references: true` when you use them.
+7. `highlight` marks inside URLs are broken by the automatic linking: highlight words, not URLs.
+8. `getResourceUrl(path)` treats a path outside the scanned roots as relative to the first root; build URLs to other
+   trees with `new URL(path + '.json', settings.url)`.
+9. `fetchSync` blocks everything else while it waits; prefer `await fetch(...)` in an `async` handler.
+10. `maxParallel` must be set (the samples' `_setup.ts` sets 10); without it nothing is processed.
+
+## 9. Checking a script without a server
+
+- **Cache:** after one approved online run, `cacheOnly: true` (or the path prefix `cache:`) re-runs the script on
+  the downloaded content with no listing, no downloads and no login. A script's own `fetch` still goes online.
+- **Fixtures:** `test/samples.test.ts` shows how to run a script end to end against hand-written JSON: it writes
+  content files into a temporary cache folder, points `storagePath` at it, sets `cacheOnly: true` and starts
+  `node src/app.ts <script> --no-open` (a local mock server answers the few requests a script makes itself).
+- **Types:** `npm run typecheck` checks all `.ts` scripts. JavaScript scripts are not checked.
+
+## 10. Samples (`script/samples/`, WKND demo site)
+
+Start from the closest sample. All run as `npm run snail -- samples/<name>`.
+
+| Sample | Shows |
+|---|---|
+| `component-usage.js` | `findNodes` over every page, counting into a `Map`, `before`/`after`, `log.title`, `log.info` |
+| `text-search.js` | `findProperties` + `containsText`, `getValue` with `escapeHtml`/`highlight`/`wrapIn`, one row per page with stacked cells |
+| `page-inventory.js` | CSV output with `log.table`, page properties, the domain model (`isPublished`, `isRedirected`, `getPublishUrl`, `isTest`) |
+| `link-graph.js` | `references: true`, `findReferrers`/`findReferences` with filter and options, `obtainedVia` routes in a footnote |
+| `property-visitor.js` | No `page()` result: per-station `node()` and `property()` handlers, multi-value elements, property-name dictionary |
+| `broken-asset-links.js` | Collecting paths with a RegExp, `await fetch` (GET) in `after()`, footnotes |
+| `images-without-alt.ts` | TypeScript script, CSV with one row per finding, reading component properties |
+| `structure-checks.ts` | Navigation: `getChild`, `getChildren`, `getParent`, `getAncestor`, `getNextSibling`; several rules in one report |
+| `asset-report.ts` | `asset()` over the DAM, metadata via `get('metadata/…')`, `isActivated`, CSV, totals in `after()` |
+| `offline-scan.ts` | `cacheOnly`, several roots (`path` array), `excludePath` globs, pages and assets in one run |
+| `custom-model-and-preprocessor.ts` | Extending the model class in a script, `settings.preprocessor` cleaning the JSON before the visit |
+| `component-after-component.ts` | A component that follows another inside a container (sibling order, parent/ancestor checks) |
+
+`_setup.ts` (environments, shared settings, site constants, `ProjectNode`, `settings()`) is the project's setup file;
+edit it as described in §3.
+
+## 11. Where to read more
+
+- `docs/USER-SCRIPT-API.md`: the complete contract — every setting, handler rule, `Node` method, `log` function and
+  the exact row/cell semantics of HTML and CSV.
+- The source of the public facade: `src/api.ts`; the `Node` class: `src/processor/node.ts` (read-only reference).

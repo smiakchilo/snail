@@ -29,15 +29,28 @@ const s = require('node:http').createServer((req, res) => {
         res.end();
     });
 });
-s.listen(0, '127.0.0.1', () => console.log(s.address().port));
+console.log('mock server starting');
+s.listen(0, '127.0.0.1', () => process.send(s.address().port));
 `;
 
-const server: ChildProcess = spawn(process.execPath, ['-e', serverCode], { stdio: ['ignore', 'pipe', 'inherit'] });
-const port = await new Promise<number>((resolve) => {
-    server.stdout?.once('data', (chunk: Buffer) => resolve(Number(chunk.toString('utf8'))));
+const server: ChildProcess = spawn(process.execPath, ['-e', serverCode], {
+    stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
 });
 after(() => {
     server.kill();
+});
+const port = await new Promise<number>((resolve, reject) => {
+    server.once('error', reject);
+    server.once('exit', (code, signal) =>
+        reject(new Error(`Mock server exited before announcing its port (code ${code}, signal ${signal})`)),
+    );
+    server.once('message', (message: unknown) => {
+        if (typeof message !== 'number' || !Number.isInteger(message) || message < 1 || message > 65535) {
+            reject(new Error('Mock server sent an invalid port'));
+            return;
+        }
+        resolve(message);
+    });
 });
 
 test('T-NET-LOGIN-E2E: the CLI logs in with settings.auth and sends the session cookie afterwards', async () => {

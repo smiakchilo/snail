@@ -195,3 +195,29 @@ test('isActivated reads cq:lastReplicationAction', () => {
     assert.equal(page.isActivated(), true);
     assert.equal(samplePage().isActivated(), false);
 });
+
+test('isPublished is an activated, non-redirected page, and subclasses can override both checks', () => {
+    const content = (props: Record<string, string>) => ({
+        'jcr:primaryType': 'cq:Page',
+        'jcr:content': { 'cq:lastReplicationAction': 'Activate', ...props },
+    });
+    const live = new Node('/content/a', content({}));
+    const redirect = new Node('/content/b', content({ 'cq:redirectTarget': '/content/a' }));
+    assert.equal(live.isPublished(), true);
+    assert.equal(live.isRedirected(), false);
+    assert.equal(redirect.isRedirected(), true);
+    assert.equal(redirect.isPublished(), false);
+    assert.equal(samplePage().isPublished(), false);
+
+    class Custom extends Node {
+        override isRedirected(): boolean {
+            return !!this.get('altTarget');
+        }
+        override isPublished(): boolean {
+            return super.isPublished() && !this.path.includes('/test/');
+        }
+    }
+    assert.equal(new Custom('/content/b', content({ 'cq:redirectTarget': '/x' })).isPublished(), true);
+    assert.equal(new Custom('/content/c', content({ altTarget: '/x' })).isPublished(), false);
+    assert.equal(new Custom('/content/test/d', content({})).isPublished(), false);
+});

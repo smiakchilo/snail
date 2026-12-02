@@ -560,6 +560,27 @@ export class Node {
     }
 
     /**
+     * Tells whether the page redirects to another location (page properties > Advanced > Redirect). Domain models
+     * override it for projects that keep redirects in other properties
+     *
+     * @returns `true` if the content object has a non-empty `cq:redirectTarget`
+     */
+    isRedirected(): boolean {
+        return !!this.get('cq:redirectTarget');
+    }
+
+    /**
+     * Tells whether the station is a live page: activated and not a redirect. Domain models extend it with
+     * project rules (such as excluding test content) by overriding it and calling `super.isPublished()`.
+     * Redirects are checked through `isRedirected()`, so overriding that method changes the result here as well
+     *
+     * @returns `true` for a page for which `isActivated()` is `true` and `isRedirected()` is `false`
+     */
+    isPublished(): boolean {
+        return this.is('page') && this.isActivated() && !this.isRedirected();
+    }
+
+    /**
      * Tells whether the station is of the given kind. The type is matched case-insensitively for the keywords
      * below, and exactly for primary types
      *

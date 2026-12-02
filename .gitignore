@@ -1,10 +1,14 @@
 .extras/
 .idea/
-docs/
+docs/*
+!docs/USER-SCRIPT-API.md
 node_modules/
 
 script/*
 !script/util/
+!script/samples/
+test/.samples-run/
 
 AGENTS.md
+!script/AGENTS.md
 *.iml
