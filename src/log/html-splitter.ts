@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as readline from 'node:readline';
-import { currentDirectory } from '../utils.ts';
+import { currentDirectory, endStream } from '../utils.ts';
 import path from 'path';
 
 export async function split(original: string, chunkSize: number): Promise<string[]> {
@@ -25,12 +25,11 @@ export async function split(original: string, chunkSize: number): Promise<string
     let writeStream = fs.createWriteStream(currentFileName, { encoding: 'utf8', flush: true });
     const lines = readline.createInterface({ input: readStream, crlfDelay: Infinity });
 
+    const ended: Promise<void>[] = [];
     for await (let line of lines) {
-        if (line.includes('<body>')) {
-            isSplittable = true;
-            continue;
-        } else if (line.includes('</body>')) {
-            isSplittable = false;
+        if (line.includes('<body>') || line.includes('</body>')) {
+            isSplittable = line.includes('<body>');
+            writeStream.write(line + '\n');
             continue;
         }
 
@@ -46,7 +45,7 @@ export async function split(original: string, chunkSize: number): Promise<string
         }
         if (readStream.bytesRead - bytesReadInPreviousChunks > chunkSize && isSplittable) {
             writeStream.write((pendingEnd || '') + uncommentTemplate(footer, currentFileName));
-            writeStream.end();
+            ended.push(endStream(writeStream));
             bytesReadInPreviousChunks = readStream.bytesRead;
 
             currentFileName = original.replace(/\.html$/, '/part-' + partNumber++ + '.html');
@@ -56,6 +55,8 @@ export async function split(original: string, chunkSize: number): Promise<string
             writeStream.write(uncommentTemplate(header, currentFileName) + (pendingStart || ''));
         }
     }
+    ended.push(endStream(writeStream));
+    await Promise.all(ended);
     createNav(original, fileNames);
     fileNames.push(original);
     return fileNames;
