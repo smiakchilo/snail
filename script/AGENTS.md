@@ -155,7 +155,7 @@ Full reference: `docs/USER-SCRIPT-API.md` §4. On a page or asset, reading and s
 |---|---|
 | Components matching a condition | `src.findNodes((n) => n.getResourceType() === 'x/components/teaser')` |
 | First match | `src.findNode(fn)`; properties: `findProperties(fn)` / `findProperty(fn)`; both: `findAll` / `find` |
-| Text anywhere in a node or property | `n.containsText('phrase')` or a RegExp **without** the `g` flag |
+| Text anywhere in a node or property | `n.containsText('phrase')` or a RegExp |
 | Has a property | `n.containsProperty('name', value?, 'exact'?)` |
 | Read a value | `n.get('jcr:title')`, nested `n.get('image/fileReference')` (raw JSON; arrays for multi-value) |
 | Property value for a report | `p.getValue({ escapeHtml: true, highlight: 'phrase', wrapIn: 'code' })` |
@@ -188,6 +188,7 @@ Property nodes have paths `node@name`; a multi-value property gives one node per
 | `log.title('text')` | the report title |
 | `log.warn(...)` / `log.error(...)` | console only (yellow/red); neither is included in HTML or CSV |
 | `log.screen(...)` / `log.debug(...)` | console only |
+| `log.withSpinner(fn, message)` | shows a spinner immediately while an async function runs; clears it on success or failure |
 
 Idioms:
 - **One row per match:** write the complete record each time, starting with the first column (`log.cell('Page', …)`).
@@ -210,19 +211,18 @@ must equal that caption form or an extra column appears. Simplest: use plain cap
 ## 8. Gotchas
 
 1. Every `async` handler stops descent (§5). Search with `find*` inside `page()` instead of relying on `node()`.
-2. A RegExp with the `g` flag is stateful: reusing it in `containsText` skips matches. Drop the `g`.
-3. Nodes returned by `getParent()`, `getAncestor()` and `getNextSibling()` have paths **without** `/jcr:content`,
+2. Nodes returned by `getParent()`, `getAncestor()` and `getNextSibling()` have paths **without** `/jcr:content`,
    and children of the item root have no parent. Build report paths from nodes returned by `find*`
    (`samples/component-after-component.ts`).
-4. `getParent()` of a component directly under `jcr:content`, or of a property of `jcr:content`, is `null`.
-5. An item path containing `@` (`logo@2x.png`) makes `is('property')` true.
-6. `findReferences`/`findReferrers` only know items scanned in this run, find `/content/...` strings in any
+3. `getParent()` of a component directly under `jcr:content`, or of a property of `jcr:content`, is `null`.
+4. An item path containing `@` (`logo@2x.png`) makes `is('property')` true.
+5. `findReferences`/`findReferrers` only know items scanned in this run, find `/content/...` strings in any
    property (cut at the first `.`), and resolve after the whole scan. Set `references: true` when you use them.
-7. Highlighting text inside an absolute URL keeps the URL auto-linked.
-8. `getResourceUrl(path)` treats absolute repository paths as absolute, including paths outside the scanned roots
+6. Highlighting text inside an absolute URL keeps the URL auto-linked.
+7. `getResourceUrl(path)` treats absolute repository paths as absolute, including paths outside the scanned roots
    (for example a DAM path); a relative path is appended to the first configured root.
-9. `fetchSync` blocks everything else while it waits; prefer `await fetch(...)` in an `async` handler.
-10. `maxParallel` must be set (the samples' `_setup.ts` sets 10); without it nothing is processed.
+8. `fetchSync` blocks everything else while it waits; prefer `await fetch(...)` in an `async` handler.
+9. `maxParallel` must be set (the samples' `_setup.ts` sets 10); without it nothing is processed.
 
 ## 9. Checking a script without a server
 
