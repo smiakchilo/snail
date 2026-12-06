@@ -1,6 +1,5 @@
 import type { Node } from './node.ts';
 import type { NodeModel, ReferenceOptions } from '../types.ts';
-import { isString } from '../utils.ts';
 
 type ReferenceMethod = 'listReferences' | 'listReferrers';
 type ReferenceCallback = [
@@ -204,11 +203,11 @@ class Reference {
     }
 
     extendFrom(otherPath: string, otherVia: ViaEntry): Reference {
-        return new Reference(otherPath, mergeViaEntries(otherVia, this.path, this.via));
+        return new Reference(otherPath, mergeViaEntries(otherVia, this.via));
     }
 
     extendTo(otherPath: string, otherVia: ViaEntry): Reference {
-        return new Reference(otherPath, mergeViaEntries(this.via, this.path, otherVia));
+        return new Reference(otherPath, mergeViaEntries(this.via, otherVia));
     }
 
     get depth(): number {
@@ -217,7 +216,7 @@ class Reference {
 }
 
 export class ViaEntry {
-    path: string;
+    readonly path: string;
     readonly propertyPath: string;
 
     constructor(nodePath: string, propertyPath: string) {
@@ -242,30 +241,9 @@ function extractReferences(node: Node): Array<[string, ViaEntry]> {
     return refs;
 }
 
-// A path string that directly precedes a ViaEntry is folded into that entry, so the result holds only ViaEntry items
-function mergeViaEntries(...args: Array<ViaEntry | ViaEntry[] | string | undefined>): ViaEntry[] {
-    const result: Array<ViaEntry | string> = [];
-    for (const arg of args) {
-        if (!arg) {
-            continue;
-        }
-        if (!Array.isArray(arg)) {
-            result.push(arg);
-        } else {
-            result.push(...arg);
-        }
-    }
-    let i = 0;
-    while (i < result.length - 1) {
-        const current = result[i];
-        const following = result[i + 1];
-        if (isString(current) && following instanceof ViaEntry) {
-            following.path = current;
-            result.splice(i, 1);
-        }
-        i++;
-    }
-    return result as ViaEntry[];
+// The stored ViaEntry objects are shared by every chain, so they are only collected here, never modified
+function mergeViaEntries(...args: Array<ViaEntry | ViaEntry[]>): ViaEntry[] {
+    return args.flat();
 }
 
 /*

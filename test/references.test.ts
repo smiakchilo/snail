@@ -96,6 +96,31 @@ test('a page without links has no references', async () => {
     assert.deepEqual(await noRefs, []);
 });
 
+test('KI-35: obtainedVia names the page holding each link, and repeated deep queries give the same chains', async () => {
+    rm.default().begin(true);
+    [n1, n2, n3, n4, n5, n6].forEach((p) => rm.default().checkIn(p));
+    const first = n1.findReferences();
+    const second = n1.findReferences();
+    const upstream = n4.findReferrers();
+    rm.default().finalize();
+    const chains = async (found: Promise<Array<InstanceType<typeof Node>>>) =>
+        (await found).map((r) => [r.getPath(), (r.obtainedVia ?? []).map(String)]);
+
+    assert.deepEqual(await chains(first), await chains(second));
+    const toN4 = (await chains(first)).find(([path]) => path === '/content/n4');
+    assert.deepEqual(toN4?.[1], [
+        '/content/n1 jcr:content@link',
+        '/content/n2 jcr:content@link',
+        '/content/n3 jcr:content@link',
+    ]);
+    const fromN1 = (await chains(upstream)).find(([path]) => path === '/content/n1');
+    assert.deepEqual(fromN1?.[1], [
+        '/content/n1 jcr:content@link',
+        '/content/n2 jcr:content@link',
+        '/content/n3 jcr:content@link',
+    ]);
+});
+
 test('filter and obtainedVia', async () => {
     const [found] = await filtered;
     assert.ok(found);
