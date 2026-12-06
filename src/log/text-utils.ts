@@ -196,6 +196,15 @@ function getUrl(): string {
     return 'http://localhost:4502';
 }
 
+const ASSET_EXTENSIONS = [
+    ...['css', 'html', 'js', 'json', 'xml', 'txt', 'csv', 'zip', 'pdf'],
+    ...['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'],
+    ...['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico', 'svg', 'tif', 'tiff'],
+    ...['mp3', 'wav', 'ogg', 'mp4', 'webm', 'mov', 'avi', 'm4v'],
+    ...['woff', 'woff2', 'ttf', 'otf', 'eot'],
+];
+const ASSET_EXTENSION = new RegExp(`\\.(${ASSET_EXTENSIONS.join('|')})$`, 'i');
+
 function isAsset(path: string): boolean {
-    return /\.(css|html|jpg|js|json|mp4|pdf|png|svg|tiff|webm|wepb|xml|zip)$/i.test(path);
+    return ASSET_EXTENSION.test(path);
 }

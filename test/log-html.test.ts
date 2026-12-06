@@ -69,6 +69,15 @@ test('T-LOG-CAPTION: camelCase splits without breaking acronym labels', async ()
     assert.equal(toCaption('  some text '), 'Some text');
 });
 
+test('KI-34: image, font, audio and office-document paths are linked as assets, like .png', async () => {
+    const { toHtmlString } = await load<typeof import('../src/log/text-utils.ts')>('log/text-utils');
+    const linked = (extension: string) => toHtmlString(`/content/dam/a/pic.${extension}`).replaceAll(extension, 'EXT');
+    for (const extension of ['webp', 'gif', 'jpeg', 'ico', 'woff2', 'mp3', 'docx']) {
+        assert.equal(linked(extension), linked('png'), extension);
+    }
+    assert.notEqual(linked('page'), linked('png'));
+});
+
 test('T-HTML-LINK-HIGHLIGHT: auto-linking keeps highlighted text inside an absolute URL', async () => {
     const { toHtmlString } = await load<typeof import('../src/log/text-utils.ts')>('log/text-utils');
     const protocol = toHtmlString('<mark>https</mark>://example.com/a');
