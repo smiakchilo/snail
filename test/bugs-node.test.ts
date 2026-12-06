@@ -21,6 +21,14 @@ test('KI-03: getChild accepts nested paths', () => {
     assert.equal(tree.getChild('a/missing'), null);
 });
 
+test('KI-19: containsText does not depend on the state of a reused g-flag RegExp', () => {
+    const page = new Node('/content/p', { 'jcr:primaryType': 'cq:Page', 'jcr:content': { text: 'foo' } });
+    const pattern = /foo/g;
+    assert.equal(page.containsText(pattern), true);
+    assert.equal(page.containsText(pattern), true);
+    assert.equal(page.findProperty((prop) => prop.containsText(pattern))?.getName(), 'text');
+});
+
 test('KI-04: getParent/getAncestor work for assets', () => {
     const deep = asset.findNode((n) => n.getName() === 'nested');
     assert.ok(deep);

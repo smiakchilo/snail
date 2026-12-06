@@ -98,8 +98,8 @@ export class Node {
      * Tells whether the text is found in the value of this property, or in the value of any property in this
      * node's subtree (on a page or asset the search starts at its `jcr:content`)
      *
-     * @param value - A substring (case-sensitive) or a RegExp tested against the stringified property values. Do not
-     * reuse a RegExp with the `g` flag, because it keeps state between calls
+     * @param value - A substring (case-sensitive) or a RegExp tested against the stringified property values; the
+     * `lastIndex` of a RegExp with the `g` or `y` flag is reset, so such an object can be reused
      * @returns `true` if at least one property value matches
      */
     containsText(value: string | RegExp): boolean {
@@ -107,7 +107,10 @@ export class Node {
             if (isString(value)) {
                 return !!this.value && this.value.toString().includes(value);
             } else if (isRegExp(value)) {
-                return !!this.value && value.test(this.value.toString());
+                value.lastIndex = 0;
+                const found = !!this.value && value.test(this.value.toString());
+                value.lastIndex = 0;
+                return found;
             }
         }
         return this.findProperties((prop) => prop.containsText(value)).length > 0;

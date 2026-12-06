@@ -92,7 +92,7 @@ Instance fields: `path`, `value`, `host`; on nodes returned by reference queries
 | `findNode(filter)` | `Node \| undefined` | First match (traversal order); always a single node, also when it is an element of a multi-value property |
 | `findProperties(filter)` / `findProperty(filter)` | `Node[]` / `Node \| undefined` | Property nodes (`path@name`, `getValue()` = value). Multi-value properties appear as one node per element (`@tags[0]`, `@tags[1]`); `findProperty` returns the first such element |
 | `findAll(filter)` / `find(filter)` | `Node[]` / `Node \| undefined` | Nodes and properties. `find(nonFunction)` returns `undefined` (was `null`) |
-| `containsText(text\|RegExp)` | boolean | Property: substring/regex on `String(value)`; other nodes: any property matches. **Do not reuse a `/g` RegExp object** (stateful) |
+| `containsText(text\|RegExp)` | boolean | Property: substring/regex on `String(value)`; other nodes: any property matches. A RegExp object can be reused, also with the `g`/`y` flag (its `lastIndex` is reset) |
 | `containsProperty(name, value?, matching='contains')` | `Node \| undefined` (truthy) | `name` `'*'` or falsy = any; `matching` `'eq'|'equals'|'exact'` for strict equality |
 | `visit(...processors)` | breaking result or `undefined` | Low-level traversal with named functions (see §3) |
 
@@ -147,7 +147,7 @@ Signatures: `findReferences(filterOrOptions?, options?)` and `findReferrers(filt
 | `log.warn(...)`, `log.error(...)` | yes (yellow/red) | — | Console-only diagnostics; the run continues |
 | `log.progress(...)` | yes (throttled) | — | Framework progress line |
 | `log.format('csv'\|'html')` | | | Select report format |
-| `log.withSpinner(fn, message)` | yes | — | Wraps an async function with a status line |
+| `log.withSpinner(fn, message)` | yes | — | Shows a spinner immediately while an async function runs; clears it on success or failure |
 
 ## 6. Row/cell semantics (critical)
 
