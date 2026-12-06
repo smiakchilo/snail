@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { after, test } from 'node:test';
 import { createWorkspace, load, srcUrl } from './helpers.ts';
 
 // KI-24: command-line options. The end-to-end run is offline: `cache:` content, no browser, and no request at all
 const { parseArguments } = await load<typeof import('../src/cli.ts')>('cli');
+const { isExecuted } = await load<typeof import('../src/utils.ts')>('utils');
 
 test('parseArguments: the script is the first plain argument, --no-open turns the browser off', () => {
     assert.deepEqual(parseArguments(['project/x']), { script: 'project/x', open: true, unknown: [] });
@@ -55,9 +57,7 @@ export function page(src) { log.cell('Page', src.getPath()); }
 `,
     );
     const appPath = fileURLToPath(new URL('../src/app.ts', import.meta.url));
-    const args = direct
-        ? [realpathSync.native(fileURLToPath(scriptUrl)), '--no-open']
-        : [appPath, scriptUrl, '--no-open'];
+    const args = direct ? [fileURLToPath(scriptUrl), '--no-open'] : [appPath, scriptUrl, '--no-open'];
     const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';
     child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')));
@@ -65,6 +65,8 @@ export function page(src) { log.cell('Page', src.getPath()); }
     const code = await new Promise<number | null>((resolve) => child.on('exit', resolve));
 
     assert.equal(code, 0, output);
+    assert.ok(output.indexOf('Retrieving cached data...') >= 0, output);
+    assert.ok(output.indexOf('Scanning') > output.indexOf('Retrieving cached data...'), output);
     const reportPath = output
         .split(/\r?\n/)
         .find((line) => /\.csv$/.test(line.trim()))
@@ -79,3 +81,21 @@ test('T-APP-NO-OPEN: --no-open prints the report path and exits 0; a cache: run 
     runOffline(false));
 
 test('T-APP-NO-OPEN: a script started directly (autorun) passes --no-open on to the runner', () => runOffline(true));
+
+test('KI-38: isExecuted recognises the entry script however its path is spelled', () => {
+    const ws = createWorkspace();
+    const realDir = join(ws.dir, 'real');
+    mkdirSync(realDir);
+    writeFileSync(join(realDir, 'x.mjs'), '');
+    const linkDir = join(ws.dir, 'link');
+    symlinkSync(realDir, linkDir, 'junction');
+    const entry = process.argv[1];
+    try {
+        process.argv[1] = join(linkDir, 'x.mjs');
+        assert.equal(isExecuted(pathToFileURL(join(realDir, 'x.mjs')).href), true);
+        assert.equal(isExecuted(pathToFileURL(join(realDir, 'y.mjs')).href), false);
+        assert.equal(isExecuted(undefined), false);
+    } finally {
+        process.argv[1] = entry as string;
+    }
+});

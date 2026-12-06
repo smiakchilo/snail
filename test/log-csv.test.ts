@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { load } from './helpers.ts';
 
 const log = await load<typeof import('../src/log/log.ts')>('log/log');
@@ -48,11 +49,40 @@ test('csv report: rows start when the first label recurs; header from first row;
     assert.equal(messages.length, 5);
 });
 
-test('withSpinner stops its timer when the wrapped function fails', async () => {
+test('withSpinner displays immediately, animates, and clears before subsequent progress', async (t) => {
+    const output: string[] = [];
+    const write = process.stdout.write.bind(process.stdout);
+    t.mock.method(process.stdout, 'write', (chunk: string | Uint8Array, ...rest: never[]) => {
+        output.push(String(chunk));
+        return write(chunk, ...rest);
+    });
+
+    await log.withSpinner(async () => {
+        assert.match(output.join(''), /\| working/);
+        await sleep(450);
+        assert.match(output.join(''), /\/ working/);
+    }, 'working');
+    log.progress('Scanning');
+    assert.match(output.join(''), /\x1b\[2K.*Scanning/);
+});
+
+test('withSpinner clears its progress and stops its timer when the wrapped function fails', async (t) => {
+    const output: string[] = [];
+    const write = process.stdout.write.bind(process.stdout);
+    t.mock.method(process.stdout, 'write', (chunk: string | Uint8Array, ...rest: never[]) => {
+        output.push(String(chunk));
+        return write(chunk, ...rest);
+    });
     await assert.rejects(
         log.withSpinner(async () => {
             throw new Error('boom');
         }, 'working'),
         /boom/,
     );
+    assert.match(output.join(''), /working.*\x1b\[1000D\x1b\[2K/s);
+    log.progress('After failure');
+    assert.match(output.join(''), /After failure/);
+    const count = output.filter((chunk) => chunk.includes('working')).length;
+    await sleep(450);
+    assert.equal(output.filter((chunk) => chunk.includes('working')).length, count);
 });

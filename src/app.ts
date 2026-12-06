@@ -98,8 +98,8 @@ class LazyProcessor extends Processor {
     } else {
         logPath.forEach((file) => console.log(file));
     }
-    // A split HTML report has write streams that are not awaited (KI-30), so a run that produced one still waits
-    if (cli.open || logPath.length > 1) {
+    // Gives the browser time to start before the process exits
+    if (cli.open) {
         await new Promise((resolve) => setTimeout(resolve, 2000));
     }
     process.exit(0);

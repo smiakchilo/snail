@@ -1,4 +1,5 @@
 import { dirname } from 'path';
+import { realpathSync } from 'node:fs';
 import type { Writable } from 'node:stream';
 import { fileURLToPath } from 'url';
 import type { JcrObject, JcrValue } from './types.ts';
@@ -59,10 +60,15 @@ function getFunctionName(func: { name: string; toString(): string }): string {
 
 function isExecuted(url: string | undefined): boolean {
     const entry = process.argv[1];
-    if (!entry) {
+    if (!entry || !url) {
         return false;
     }
-    return (url || '').endsWith(entry.replace(/\\/g, '/'));
+    try {
+        return realpathSync.native(entry) === realpathSync.native(fileURLToPath(url));
+    } catch {
+        // Not a file URL, or a file that does not exist
+        return url.endsWith(entry.replace(/\\/g, '/'));
+    }
 }
 
 /**

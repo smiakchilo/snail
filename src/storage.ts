@@ -108,11 +108,9 @@ class Storage {
             log.error(`Could not remove data for "${key}"`, errorMessage(e));
             return;
         }
-        let parentName = path.dirname(fileName);
-        while (parentName !== this.dir) {
+        for (const directory of parentDirectories(fileName, this.dir)) {
             try {
-                fs.rmSync(parentName);
-                parentName = path.dirname(parentName);
+                fs.rmdirSync(directory);
             } catch {
                 // The directory is not empty
                 return;
@@ -132,11 +130,9 @@ class Storage {
             log.error(`Could not remove data for "${key}"`, errorMessage(e));
             return;
         }
-        let parentName = path.dirname(fileName);
-        while (parentName !== this.dir) {
+        for (const directory of parentDirectories(fileName, this.dir)) {
             try {
-                await fs.promises.rm(parentName);
-                parentName = path.dirname(parentName);
+                await fs.promises.rmdir(directory);
             } catch {
                 // The directory is not empty
                 return;
@@ -234,6 +230,21 @@ function parseContent(content: string): unknown {
 
 function isErrorCode(e: unknown, code: string): boolean {
     return e instanceof Error && (e as NodeJS.ErrnoException).code === code;
+}
+
+/**
+ * The directories between a removed entry and the storage root, innermost first; the root itself is never included
+ */
+function parentDirectories(fileName: string, rootDir: string): string[] {
+    const root = path.resolve(rootDir);
+    const result: string[] = [];
+    for (let parent = path.dirname(path.resolve(fileName)); ; parent = path.dirname(parent)) {
+        const relative = path.relative(root, parent);
+        if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+            return result;
+        }
+        result.push(parent);
+    }
 }
 
 function escape(value: string): string {

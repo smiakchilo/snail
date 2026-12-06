@@ -166,6 +166,20 @@ test('storage: directory timestamps via updateTimestamp; removal deletes the sub
     assert.equal(readFileSync(join(ws.dir, 'plain.txt'), 'utf8'), 'hello');
 });
 
+test('KI-31: removal prunes the empty parent directories, never a non-empty one or the storage root', async () => {
+    const s = storage.instance();
+    s.set('prune/a/b/leaf/content.json', {});
+    s.set('prune/a/keep.json', {});
+    await s.removeAsync('prune/a/b/leaf');
+    assert.equal(existsSync(s.getName('prune/a/b')), false);
+    assert.equal(existsSync(s.getName('prune/a/keep.json')), true);
+
+    s.set('prune-sync/x/y/content.json', {});
+    s.remove('prune-sync/x/y');
+    assert.equal(existsSync(s.getName('prune-sync')), false);
+    assert.equal(existsSync(s.dir), true);
+});
+
 test('readUserData: missing file url fails softly', async () => {
     const result = await readUserData('file:///definitely/not/here.mjs');
     assert.equal(result, undefined);
