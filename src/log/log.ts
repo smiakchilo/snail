@@ -212,6 +212,8 @@ export function format(value: ReportFormat): void {
  * @returns What `proc` resolves to; a rejection of `proc` is passed on
  */
 export async function withSpinner<T>(proc: () => Promise<T>, message: string, timer: Timer = new Timer()): Promise<T> {
+    consoleAppender.reset();
+    progress(message, { time: timer.elapsed() });
     const interval = setInterval(() => {
         progress(message, { time: timer.elapsed() });
     }, 400);
@@ -219,6 +221,7 @@ export async function withSpinner<T>(proc: () => Promise<T>, message: string, ti
         return await proc();
     } finally {
         clearInterval(interval);
+        consoleAppender.reset();
     }
 }
 

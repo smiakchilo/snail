@@ -36,10 +36,7 @@ const THROTTLE = 200;
 export class ConsoleAppender {
     private readonly spinner = new Spinner();
     private progressLines = 0;
-
-    constructor() {
-        this.progress = throttle(this.progress.bind(this), THROTTLE);
-    }
+    private lastProgressAt = 0;
 
     debug(...args: unknown[]): void {
         this.reset();
@@ -73,9 +70,8 @@ export class ConsoleAppender {
                 message += ' ';
             }
             if (isTagged(arg)) {
-                const { style, text } = parseTaggedMessage(String(arg));
-                const overridingStyle = parseStyle(style);
-                message += (overridingStyle || style) + text + ANSI_RESET;
+                const { style: tagStyle, text } = parseTaggedMessage(String(arg));
+                message += (parseStyle(tagStyle) || style) + text + ANSI_RESET;
             } else {
                 message += style + (isObject(arg) ? arg.toString() : String(arg)) + ANSI_RESET;
             }
@@ -87,6 +83,11 @@ export class ConsoleAppender {
         if (!args.length) {
             return;
         }
+        const now = Date.now();
+        if (now - this.lastProgressAt < THROTTLE) {
+            return;
+        }
+        this.lastProgressAt = now;
         const strings = args.filter(isString);
         const options = args.find((arg) => isObject(arg)) as ProgressOptions | undefined;
         let prefix = strings.length > 1 ? strings[0] : '';
@@ -116,7 +117,7 @@ export class ConsoleAppender {
                 message = `${message} (${timeAndRate})`;
             }
         }
-        let fullMessage = truncate(message, process.stdout.columns, /\(.+?\)$/);
+        let fullMessage = truncate(message, process.stdout.columns || 80, /\(.+?\)$/);
         let lineCount = 1;
         if (prefix) {
             fullMessage = prefix + '\n' + fullMessage;
@@ -129,6 +130,7 @@ export class ConsoleAppender {
     reset(): void {
         this.updateProgress();
         this.spinner.reset();
+        this.lastProgressAt = 0;
     }
 
     private updateProgress(message = '', lineCount = 0): void {
@@ -192,17 +194,6 @@ function parseTaggedMessage(value: string): { style: string; text: string } {
     const style = styleMatch ? (styleMatch[1] as string) : '';
     const text = (value.match(/>([^<]+)</) as RegExpMatchArray)[1] as string;
     return { style, text };
-}
-
-function throttle<A extends unknown[]>(fn: (...args: A) => void, delay: number): (...args: A) => void {
-    let lastCall = 0;
-    return function (...args: A): void {
-        const now = Date.now();
-        if (now - lastCall >= delay) {
-            lastCall = now;
-            return fn(...args);
-        }
-    };
 }
 
 function toConsoleString(obj: Record<string, unknown>): string {
