@@ -83,9 +83,20 @@ class Storage {
         }
     }
 
+    /**
+     * The file or directory for a key. Throws when the key would resolve outside the storage folder (or to the folder
+     * itself), which is what a `..` segment in an untrusted item path would do
+     */
     getName(key: string): string {
-        const escapedKey = escape(key);
-        return path.join(this.dir, escapedKey);
+        const fileName = path.join(this.dir, escape(key));
+        const relative = path.relative(path.resolve(this.dir), path.resolve(fileName));
+        if (!relative) {
+            throw new Error(`The storage key "${key}" resolves to the storage folder itself`);
+        }
+        if (!isInside(relative)) {
+            throw new Error(`The storage key "${key}" resolves outside the storage folder`);
+        }
+        return fileName;
     }
 
     getTimestamp(key: string): number | null {
@@ -240,11 +251,19 @@ function parentDirectories(fileName: string, rootDir: string): string[] {
     const result: string[] = [];
     for (let parent = path.dirname(path.resolve(fileName)); ; parent = path.dirname(parent)) {
         const relative = path.relative(root, parent);
-        if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+        if (!relative || !isInside(relative)) {
             return result;
         }
         result.push(parent);
     }
+}
+
+/**
+ * Whether a relative path (as given by `path.relative`) stays below its base; a name that merely starts with dots,
+ * such as `..a`, does
+ */
+function isInside(relative: string): boolean {
+    return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
 }
 
 function escape(value: string): string {

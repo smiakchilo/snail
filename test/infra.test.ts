@@ -180,6 +180,23 @@ test('removal prunes the empty parent directories, never a non-empty one or the 
     assert.equal(existsSync(s.dir), true);
 });
 
+test('a key that leaves the storage folder is rejected and nothing is read or written outside', async () => {
+    const s = storage.instance();
+    const outside = join(ws.dir, '..', 'ki28-outside');
+    for (const key of ['../ki28-outside/x.json', 'cache/host/content/../../../../ki28-outside/x.json', 'a/..', '..']) {
+        assert.throws(() => s.getName(key), /outside the storage folder|storage folder itself/, key);
+        assert.throws(() => s.set(key, { v: 1 }), /storage folder/, key);
+        assert.throws(() => s.get(key), /storage folder/, key);
+        await assert.rejects(s.getAsync(key), /storage folder/, key);
+        assert.throws(() => s.remove(key), /storage folder/, key);
+        await assert.rejects(s.removeAsync(key), /storage folder/, key);
+    }
+    assert.equal(existsSync(outside), false);
+
+    // Dots inside a name, and `..` that stays inside, are fine
+    assert.equal(s.getName('inside/../kept/a..b/..c.json'), join(ws.dir, 'kept', 'a..b', '..c.json'));
+});
+
 test('readUserData: missing file url fails softly', async () => {
     const result = await readUserData('file:///definitely/not/here.mjs');
     assert.equal(result, undefined);

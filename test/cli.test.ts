@@ -77,8 +77,7 @@ export function page(src) { log.cell('Page', src.getPath()); }
     assert.deepEqual(requests, []);
 }
 
-test('--no-open prints the report path and exits 0; a cache: run makes no request', () =>
-    runOffline(false));
+test('--no-open prints the report path and exits 0; a cache: run makes no request', () => runOffline(false));
 
 test('a script started directly (autorun) passes --no-open on to the runner', () => runOffline(true));
 
