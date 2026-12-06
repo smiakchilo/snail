@@ -31,7 +31,7 @@ export function after() { log.info('after ran'); }
 `,
 );
 
-test('T-PROC-USERSCRIPT-THROWS-ISOLATED: failed items do not prevent the partial report', async (t) => {
+test('failed items do not prevent the partial report', async (t) => {
     const log = await load<typeof import('../src/log/log.ts')>('log/log');
     const { ConsoleAppender } = await load<typeof import('../src/log/console-appender.ts')>('log/console-appender');
     const errors = t.mock.method(ConsoleAppender.prototype, 'error', () => {});

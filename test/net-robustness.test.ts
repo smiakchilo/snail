@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { after, test } from 'node:test';
 import { createWorkspace, load } from './helpers.ts';
 
-// KI-13: request timeout, bounded retries, normalised base URL. A local mock server stands in for AEM
+// Request timeout, bounded retries, normalised base URL. A local mock server stands in for AEM
 const hits = new Map<string, number>();
 const server = createServer((req, res) => {
     const url = req.url ?? '';
@@ -55,7 +55,7 @@ function use(name: string, url: string) {
 await use('plain.mjs', baseUrl);
 net.requestPolicy.baseDelayMs = 1;
 
-test('T-NET-TIMEOUT: a server that never answers fails the request instead of blocking forever', async () => {
+test('a server that never answers fails the request instead of blocking forever', async () => {
     net.requestPolicy.timeoutMs = 150;
     net.requestPolicy.retries = 1;
     const started = Date.now();
@@ -64,7 +64,7 @@ test('T-NET-TIMEOUT: a server that never answers fails the request instead of bl
     assert.ok(Date.now() - started < 5000);
 });
 
-test('T-NET-RETRY: 5xx and 429 are retried (Retry-After honoured), other statuses are not', async () => {
+test('5xx and 429 are retried (Retry-After honoured), other statuses are not', async () => {
     net.requestPolicy.timeoutMs = 5000;
     net.requestPolicy.retries = 2;
     assert.equal((await net.fetch(`${baseUrl}/flaky`))?.status, 200);
@@ -77,7 +77,7 @@ test('T-NET-RETRY: 5xx and 429 are retried (Retry-After honoured), other statuse
     assert.equal(hits.get('/missing'), 1);
 });
 
-test('T-NET-URL-NORMALISE: a trailing slash in settings.url does not produce double slashes', async () => {
+test('a trailing slash in settings.url does not produce double slashes', async () => {
     await use('slash.mjs', `${baseUrl}/`);
     assert.equal(net.getResourceUrl('/content/a/x'), `${baseUrl}/content/a/x`);
     await new (class extends CrxWalkingProcessor {})().download('/content/a/x');

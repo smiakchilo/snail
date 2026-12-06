@@ -51,7 +51,7 @@ function script(name: string, settings: Record<string, unknown>): string {
     );
 }
 
-test('KI-16: a password containing ":" is sent intact; session cookie and CRXDE probe work', async () => {
+test('a password containing ":" is sent intact; session cookie and CRXDE probe work', async () => {
     const loaded = await readUserData(script('auth.mjs', { path: ['/content/a', '/content/b'], auth: 'admin:pa:ss' }));
     assert.ok(loaded);
     const capabilities = await net.init();
@@ -67,7 +67,7 @@ test('KI-16: a password containing ":" is sent intact; session cookie and CRXDE 
     assert.match(probe?.cookie ?? '', /^login-token=abc123/);
 });
 
-test('T-NET-RESOURCE-URL-ABSOLUTE-PATH: absolute paths stay absolute and relative paths use the first root', () => {
+test('absolute paths stay absolute and relative paths use the first root', () => {
     assert.equal(net.getResourceUrl('/content/b/x'), `${baseUrl}/content/b/x`);
     assert.equal(net.getResourceUrl('/content/a'), `${baseUrl}/content/a`);
     assert.equal(net.getResourceUrl('/content/dam/a.png'), `${baseUrl}/content/dam/a.png`);

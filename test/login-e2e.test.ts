@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { after, test } from 'node:test';
 import { createWorkspace } from './helpers.ts';
 
-// KI-39: the form login (`settings.auth`) in the real CLI process. The CLI is started as a child process because the
+// The form login (`settings.auth`) in the real CLI process. The CLI is started as a child process because the
 // login used to stall in any process that does not import `node:http` statically, which this test file would hide
 interface Seen {
     method: string;
@@ -53,7 +53,7 @@ const port = await new Promise<number>((resolve, reject) => {
     });
 });
 
-test('T-NET-LOGIN-E2E: the CLI logs in with settings.auth and sends the session cookie afterwards', async () => {
+test('the CLI logs in with settings.auth and sends the session cookie afterwards', async () => {
     const ws = createWorkspace();
     const scriptUrl = ws.writeScript(
         'login.mjs',

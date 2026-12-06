@@ -13,7 +13,7 @@ const asset = new Node('/content/dam/a.png', {
     },
 });
 
-test('KI-03: getChild accepts nested paths', () => {
+test('getChild accepts nested paths', () => {
     const tree = new Node('/x', { a: { good: { 'jcr:primaryType': 'nt:unstructured' }, b: { c: {} } } });
     assert.equal(tree.getChild('a/good')?.getPath(), '/x/a/good');
     assert.equal(tree.getChild('a/b/c')?.getPath(), '/x/a/b/c');
@@ -21,7 +21,7 @@ test('KI-03: getChild accepts nested paths', () => {
     assert.equal(tree.getChild('a/missing'), null);
 });
 
-test('KI-19: containsText does not depend on the state of a reused g-flag RegExp', () => {
+test('containsText does not depend on the state of a reused g-flag RegExp', () => {
     const page = new Node('/content/p', { 'jcr:primaryType': 'cq:Page', 'jcr:content': { text: 'foo' } });
     const pattern = /foo/g;
     assert.equal(page.containsText(pattern), true);
@@ -29,14 +29,14 @@ test('KI-19: containsText does not depend on the state of a reused g-flag RegExp
     assert.equal(page.findProperty((prop) => prop.containsText(pattern))?.getName(), 'text');
 });
 
-test('KI-04: getParent/getAncestor work for assets', () => {
+test('getParent/getAncestor work for assets', () => {
     const deep = asset.findNode((n) => n.getName() === 'nested');
     assert.ok(deep);
     assert.equal(deep.getParent()?.getPath(), '/content/dam/a.png/metadata');
     assert.equal(deep.getAncestor(2), null);
 });
 
-test('KI-29: find/findProperty return a node, also for multi-value elements', () => {
+test('find/findProperty return a node, also for multi-value elements', () => {
     const page = new Node('/c/p', { 'jcr:primaryType': 'cq:Page', 'jcr:content': { tags: ['a', 'b'], title: 't' } });
     const first = page.findProperty((p) => p.getName().startsWith('tags'));
     assert.ok(first && !Array.isArray(first));
@@ -44,7 +44,7 @@ test('KI-29: find/findProperty return a node, also for multi-value elements', ()
     assert.equal(page.findProperties((p) => p.getName().startsWith('tags')).length, 2);
 });
 
-test('KI-29: async visitors on multi-value elements are awaited by completeVisitors', async () => {
+test('async visitors on multi-value elements are awaited by completeVisitors', async () => {
     const seen: string[] = [];
     new Node('/x', { tags: ['a', 'b'] }).visit(async function property(p) {
         await new Promise((resolve) => setTimeout(resolve, 5));
@@ -80,12 +80,12 @@ test('containsText and find return plain values for unusable input', () => {
     assert.equal(asset.find(undefined as never), undefined);
 });
 
-test('KI-18: a string highlight marks all occurrences, case-insensitively', () => {
+test('a string highlight marks all occurrences, case-insensitively', () => {
     const prop = new Node('/p@a', 'Hello hello');
     assert.equal(prop.getValue({ highlight: 'hel' }), '<mark>Hel</mark>lo <mark>hel</mark>lo');
 });
 
-test('T-NODE-MODEL-PROPAGATION (KI-05): nodes derived from a model instance keep its class', () => {
+test('nodes derived from a model instance keep its class', () => {
     class Model extends Node {
         custom() {
             return 1;

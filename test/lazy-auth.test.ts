@@ -143,7 +143,7 @@ ${options.visitor ?? 'export function page() {}'}
     return { code, output, requests: [...seen] };
 }
 
-test('T-APP-LAZY-AUTH-CACHED: fresh list and content caches require no authentication', async () => {
+test('fresh list and content caches require no authentication', async () => {
     rejectLogin = true;
     try {
         const result = await run({ list: ['/content/test/home'], content: ['content/test/home'] });
@@ -155,7 +155,7 @@ test('T-APP-LAZY-AUTH-CACHED: fresh list and content caches require no authentic
     }
 });
 
-test('T-APP-CACHE-ONLY: cacheOnly scans cached content for configured roots without network requests', async () => {
+test('cacheOnly scans cached content for configured roots without network requests', async () => {
     const result = await run({
         path: ['/content/test', '/content/other'],
         cacheOnly: true,
@@ -166,7 +166,7 @@ test('T-APP-CACHE-ONLY: cacheOnly scans cached content for configured roots with
     assert.deepEqual(result.requests, []);
 });
 
-test('T-APP-LAZY-AUTH-REQUEST: a list cache miss authenticates before listing', async () => {
+test('a list cache miss authenticates before listing', async () => {
     const result = await run();
     assert.equal(result.code, 0, result.output);
     assert.equal(result.requests[0]?.method, 'POST');
@@ -175,7 +175,7 @@ test('T-APP-LAZY-AUTH-REQUEST: a list cache miss authenticates before listing', 
     assert.ok(result.requests.filter((r) => r.method === 'GET').every((r) => r.cookie?.startsWith('login-token=test')));
 });
 
-test('T-APP-LAZY-AUTH-CONCURRENT: cached list with uncached items shares one sign-in', async () => {
+test('cached list with uncached items shares one sign-in', async () => {
     const result = await run({ list: ['/content/test/a', '/content/test/b', '/content/test/c'] });
     assert.equal(result.code, 0, result.output);
     assert.equal(result.requests.filter((r) => r.method === 'POST').length, 1);
@@ -201,7 +201,7 @@ for (const [name, visitor] of [
     });
 }
 
-test('T-APP-LAZY-AUTH-MIXED: sync and async requests share an in-flight sign-in', async () => {
+test('sync and async requests share an in-flight sign-in', async () => {
     delayLogin = true;
     try {
         const result = await run({
@@ -223,7 +223,7 @@ test('T-APP-LAZY-AUTH-MIXED: sync and async requests share an in-flight sign-in'
     }
 });
 
-test('T-APP-LAZY-AUTH-EXPIRED: a stale item triggers sign-in without re-fetching fresh content', async () => {
+test('a stale item triggers sign-in without re-fetching fresh content', async () => {
     const result = await run({
         list: ['/content/test/fresh', '/content/test/stale'],
         content: ['content/test/fresh'],
@@ -239,7 +239,7 @@ test('T-APP-LAZY-AUTH-EXPIRED: a stale item triggers sign-in without re-fetching
     );
 });
 
-test('T-APP-LAZY-AUTH-CRX: a cache miss retains CRX sourcing when CRXDE is available', async () => {
+test('a cache miss retains CRX sourcing when CRXDE is available', async () => {
     crxAvailable = true;
     try {
         const result = await run();
@@ -271,7 +271,7 @@ for (const [name, visitor] of [
     });
 }
 
-test('T-APP-LAZY-AUTH-SSO-RENEW: the worker session can be renewed by async requests', async () => {
+test('the worker session can be renewed by async requests', async () => {
     expireScriptSession = true;
     try {
         const result = await run({
@@ -294,7 +294,7 @@ export async function page() { await fetch(getResourceUrl('/content/test/script'
     }
 });
 
-test('T-APP-LAZY-AUTH-FAILURE: failed login stops before a cache-miss request', async () => {
+test('failed login stops before a cache-miss request', async () => {
     rejectLogin = true;
     try {
         const result = await run();
@@ -308,7 +308,7 @@ test('T-APP-LAZY-AUTH-FAILURE: failed login stops before a cache-miss request', 
     }
 });
 
-test('T-APP-LAZY-AUTH-CONTENT-FAILURE: failed login on an item miss stops the scan', async () => {
+test('failed login on an item miss stops the scan', async () => {
     rejectLogin = true;
     try {
         const result = await run({ list: ['/content/test/home'] });

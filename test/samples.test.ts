@@ -237,21 +237,21 @@ function assertOffline(result: { requests: typeof requests }): void {
     assert.deepEqual(result.requests, [], 'the sample made network requests');
 }
 
-test('T-SAMPLE-COMPONENT-USAGE: counts resource types over all pages', async () => {
+test('counts resource types over all pages', async () => {
     const result = await runSample('component-usage.js');
     assertOffline(result);
     assert.match(result.report, /6 pages/);
     assert.match(result.report, /wknd\/components\/title/);
 });
 
-test('T-SAMPLE-TEXT-SEARCH: highlights placeholder text in escaped property values', async () => {
+test('highlights placeholder text in escaped property values', async () => {
     const result = await runSample('text-search.js');
     assertOffline(result);
     assert.match(result.report, /<code>&lt;p&gt;<mark>Lorem ipsum<\/mark> dolor/);
     assert.doesNotMatch(result.report, /partner\.example\.com/);
 });
 
-test('T-SAMPLE-PAGE-INVENTORY: classifies pages in a CSV table', async () => {
+test('classifies pages in a CSV table', async () => {
     const result = await runSample('page-inventory.js');
     assertOffline(result);
     assert.match(result.report, /^Page,Title,Template,Last modified,State,Public link/m);
@@ -262,14 +262,14 @@ test('T-SAMPLE-PAGE-INVENTORY: classifies pages in a CSV table', async () => {
     assert.match(result.report, /Pages that are not live: 3/);
 });
 
-test('T-SAMPLE-LINK-GRAPH: lists referrers with routes and marks orphans', async () => {
+test('lists referrers with routes and marks orphans', async () => {
     const result = await runSample('link-graph.js');
     assertOffline(result);
     assert.match(result.report, /orphan: no live page links here/);
     assert.match(result.report, /route/);
 });
 
-test('T-SAMPLE-PROPERTY-VISITOR: builds a property dictionary per resource type', async () => {
+test('builds a property dictionary per resource type', async () => {
     const result = await runSample('property-visitor.js');
     assertOffline(result);
     assert.match(result.report, /wknd\/components\/image/);
@@ -277,7 +277,7 @@ test('T-SAMPLE-PROPERTY-VISITOR: builds a property dictionary per resource type'
     assert.match(result.report, /isDecorative \(1\)/);
 });
 
-test('T-SAMPLE-BROKEN-ASSET-LINKS: reports only missing assets, using GET requests', async () => {
+test('reports only missing assets, using GET requests', async () => {
     const result = await runSample('broken-asset-links.js');
     assert.match(result.report, /Checking 3 distinct assets/);
     assert.match(result.report, /\/content\/dam\/wknd\/en\/missing\.pdf/);
@@ -290,7 +290,7 @@ test('T-SAMPLE-BROKEN-ASSET-LINKS: reports only missing assets, using GET reques
     assert.equal(result.requests.filter((r) => r.method === 'GET').length, 3);
 });
 
-test('T-SAMPLE-IMAGES-WITHOUT-ALT: one CSV row per image without alternative text', async () => {
+test('one CSV row per image without alternative text', async () => {
     const result = await runSample('images-without-alt.ts');
     assertOffline(result);
     const rows = result.report.split(/\r?\n/).filter((line) => line.startsWith('/content/'));
@@ -299,7 +299,7 @@ test('T-SAMPLE-IMAGES-WITHOUT-ALT: one CSV row per image without alternative tex
     ]);
 });
 
-test('T-SAMPLE-STRUCTURE-CHECKS: reports every structure rule', async () => {
+test('reports every structure rule', async () => {
     const result = await runSample('structure-checks.ts');
     assertOffline(result);
     for (const rule of [
@@ -313,7 +313,7 @@ test('T-SAMPLE-STRUCTURE-CHECKS: reports every structure rule', async () => {
     }
 });
 
-test('T-SAMPLE-ASSET-REPORT: lists assets with metadata', async () => {
+test('lists assets with metadata', async () => {
     const result = await runSample('asset-report.ts');
     assertOffline(result);
     assert.match(
@@ -324,7 +324,7 @@ test('T-SAMPLE-ASSET-REPORT: lists assets with metadata', async () => {
     assert.match(result.report, /Total size: 2\.3 MB/);
 });
 
-test('T-SAMPLE-OFFLINE-SCAN: counts templates and formats, honouring excludePath', async () => {
+test('counts templates and formats, honouring excludePath', async () => {
     const result = await runSample('offline-scan.ts');
     assertOffline(result);
     assert.match(result.report, /Templates: 2/);
@@ -332,7 +332,7 @@ test('T-SAMPLE-OFFLINE-SCAN: counts templates and formats, honouring excludePath
     assert.doesNotMatch(result.report, /sandbox-template/);
 });
 
-test('T-SAMPLE-CUSTOM-MODEL: reads articles through the model class', async () => {
+test('reads articles through the model class', async () => {
     const result = await runSample('custom-model-and-preprocessor.ts');
     assertOffline(result);
     assert.match(result.report, /Jane Doe/);
@@ -340,7 +340,7 @@ test('T-SAMPLE-CUSTOM-MODEL: reads articles through the model class', async () =
     assert.doesNotMatch(result.report, /About us/);
 });
 
-test('T-SAMPLE-COMPONENT-AFTER-COMPONENT: finds a button after a title inside a container', async () => {
+test('finds a button after a title inside a container', async () => {
     const result = await runSample('component-after-component.ts');
     assertOffline(result);
     assert.match(result.report, /\/content\/wknd\/us\/en\/jcr:content\/root\/container\/button/);

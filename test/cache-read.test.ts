@@ -73,7 +73,7 @@ function directoryOrder(dir: string, path: string): string[] {
     });
 }
 
-test('T-CACHE-READ-ORDER: a cache scan reads ahead in parallel but hands items over in directory order', async () => {
+test('a cache scan reads ahead in parallel but hands items over in directory order', async () => {
     const { loaded, errors } = await run(new CacheProcessor(), []);
     assert.deepEqual(errors, []);
     assert.deepEqual(loaded, directoryOrder(join(ws.dir, 'cache', host, root), root));
@@ -81,7 +81,7 @@ test('T-CACHE-READ-ORDER: a cache scan reads ahead in parallel but hands items o
     assert.ok(maxActive <= maxParallel + 1, `read-ahead is bounded (${maxActive})`);
 });
 
-test('T-CACHE-READ-PARALLEL: an online run reads cached items in parallel without downloading', async () => {
+test('an online run reads cached items in parallel without downloading', async () => {
     const list = ['a', 'b', 'b/x', 'c', 'd', 'e', 'f'].map((name) => root + '/' + name);
     const { loaded, errors } = await run(new WalkingProcessor(), list);
     assert.deepEqual(errors, []);

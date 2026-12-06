@@ -23,7 +23,7 @@ function capture(print: (appender: InstanceType<typeof ConsoleAppender>) => void
     return written.join('');
 }
 
-test('KI-32: a tagged message without a recognised colour keeps the colour of its log level', () => {
+test('a tagged message without a recognised colour keeps the colour of its log level', () => {
     const unknownStyle = capture((appender) => appender.warn('<span style="margin:0">careful</span>'));
     assert.ok(unknownStyle.includes(YELLOW + 'careful'), JSON.stringify(unknownStyle));
     assert.ok(!unknownStyle.includes('margin'), JSON.stringify(unknownStyle));

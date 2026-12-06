@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { after, test } from 'node:test';
 import { createWorkspace, load, srcUrl } from './helpers.ts';
 
-// KI-24: command-line options. The end-to-end run is offline: `cache:` content, no browser, and no request at all
+// Command-line options. The end-to-end run is offline: `cache:` content, no browser, and no request at all
 const { parseArguments } = await load<typeof import('../src/cli.ts')>('cli');
 const { isExecuted } = await load<typeof import('../src/utils.ts')>('utils');
 
@@ -77,12 +77,12 @@ export function page(src) { log.cell('Page', src.getPath()); }
     assert.deepEqual(requests, []);
 }
 
-test('T-APP-NO-OPEN: --no-open prints the report path and exits 0; a cache: run makes no request', () =>
+test('--no-open prints the report path and exits 0; a cache: run makes no request', () =>
     runOffline(false));
 
-test('T-APP-NO-OPEN: a script started directly (autorun) passes --no-open on to the runner', () => runOffline(true));
+test('a script started directly (autorun) passes --no-open on to the runner', () => runOffline(true));
 
-test('KI-38: isExecuted recognises the entry script however its path is spelled', () => {
+test('isExecuted recognises the entry script however its path is spelled', () => {
     const ws = createWorkspace();
     const realDir = join(ws.dir, 'real');
     mkdirSync(realDir);

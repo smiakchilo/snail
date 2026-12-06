@@ -36,7 +36,7 @@ export async function page(src) {
 `,
 );
 
-test('T-REFS-LAZY: a hidden reference call switches the graph on and earlier items are re-read', async () => {
+test('a hidden reference call switches the graph on and earlier items are re-read', async () => {
     const rows = await runCacheScan(scriptUrl);
     assert.equal(rows.length, 2);
     assert.equal(rows[1], 'Page,Referrers');

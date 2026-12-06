@@ -3,11 +3,11 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { load } from './helpers.ts';
 
-// KI-11: repeated labels, header, title, late columns, RFC 4180 escaping, footnotes
+// Repeated labels, header, title, late columns, RFC 4180 escaping, footnotes
 const log = await load<typeof import('../src/log/log.ts')>('log/log');
 log.format('csv');
 
-test('T-LOG-CSV-REPEATED-LABEL, T-LOG-CSV-ESCAPING, T-LOG-CSV-HEADER-LATE-COLUMN, T-LOG-CSV-CAPTION-MATCH', async (t) => {
+test('CSV column labels properly set', async (t) => {
     const { ConsoleAppender } = await load<typeof import('../src/log/console-appender.ts')>('log/console-appender');
     const errors = t.mock.method(ConsoleAppender.prototype, 'error', () => {});
     log.title('T');

@@ -39,7 +39,7 @@ class FixtureProcessor extends Processor {
 
 type Page = { getPath(): string; findReferrers(): Promise<Array<{ getPath(): string }>> };
 
-test('T-REFS-LAZY-ONLINE: items loaded before the first query are re-read from the content cache', async () => {
+test('items loaded before the first query are re-read from the content cache', async () => {
     const processor = new FixtureProcessor();
     processor.settings.cacheResourceContent = '1d';
     let referrers: string[] = [];
@@ -51,7 +51,7 @@ test('T-REFS-LAZY-ONLINE: items loaded before the first query are re-read from t
     assert.deepEqual(referrers, ['/content/test/a', '/content/test/b']);
 });
 
-test('T-REFS-LAZY-NO-CACHE: without the content cache a late first query stops the scan', async () => {
+test('without the content cache a late first query stops the scan', async () => {
     downloaded.length = 0;
     const processor = new FixtureProcessor();
     processor.settings.cacheResourceContent = false;

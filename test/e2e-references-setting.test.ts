@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createWorkspace, load, srcUrl } from './helpers.ts';
 
-// `references: true` switches the graph on from the first item, so no item has to be re-read (KI-17)
+// `references: true` switches the graph on from the first item, so no item has to be re-read
 const ws = createWorkspace();
 const host = 'fixture.local';
 

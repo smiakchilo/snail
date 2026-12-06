@@ -6,7 +6,7 @@ import { load } from './helpers.ts';
 const log = await load<typeof import('../src/log/log.ts')>('log/log');
 const { split } = await load<typeof import('../src/log/html-splitter.ts')>('log/html-splitter');
 
-test('KI-30: every part of a split report is complete when split() returns, the last one included', async () => {
+test('every part of a split report is complete when split() returns, the last one included', async () => {
     log.format('html');
     const rows = 3000;
     for (let i = 0; i < rows; i++) {

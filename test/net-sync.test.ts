@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { after, test } from 'node:test';
 import { createWorkspace, load } from './helpers.ts';
 
-// KI-13: fetchSync goes through settings.proxy with the same timeout/retry as fetch. The servers run in a child
+// fetchSync goes through settings.proxy with the same timeout/retry as fetch. The servers run in a child
 // process, because fetchSync blocks this thread: a server in this process could never answer
 const serverCode = `
 const http = require('node:http');
@@ -71,9 +71,9 @@ async function hitsOf(): Promise<Record<string, number>> {
     return (await response?.json()) as Record<string, number>;
 }
 
-test('T-NET-SYNC-BASICS: the response is complete and carries the session cookie', async () => {
+test('the response is complete and carries the session cookie', async () => {
     // The login is answered by a server in this process (fetchSync is not involved in it). The multipart login
-    // request of `getAuthCookie` stalls in a process that does not import `node:http` statically (KI-39); this test
+    // request of `getAuthCookie` stalls in a process that does not import `node:http` statically; this test
     // file does, through `createServer` above
     const login = createServer((req, res) => {
         req.on('data', () => {});
@@ -107,7 +107,7 @@ test('T-NET-SYNC-BASICS: the response is complete and carries the session cookie
     assert.equal(missing?.text(), 'nope');
 });
 
-test('T-NET-SYNC-PROXY: with settings.proxy the request is tunnelled through the proxy', async () => {
+test('with settings.proxy the request is tunnelled through the proxy', async () => {
     await use('direct.mjs', { url: origin });
     assert.equal(net.fetchSync('http://target.invalid/json'), null, 'without a proxy the host cannot be reached');
     await use('proxied.mjs', { url: origin, proxy });
@@ -115,7 +115,7 @@ test('T-NET-SYNC-PROXY: with settings.proxy the request is tunnelled through the
     assert.equal((await hitsOf())['CONNECT target.invalid:80'], 1);
 });
 
-test('T-NET-SYNC-TIMEOUT: a server that never answers gives null after the retries; 5xx is retried', async () => {
+test('a server that never answers gives null after the retries; 5xx is retried', async () => {
     await use('policy.mjs', { url: origin });
     net.requestPolicy.baseDelayMs = 1;
     net.requestPolicy.timeoutMs = 200;

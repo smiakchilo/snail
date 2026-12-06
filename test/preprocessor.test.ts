@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createWorkspace, load } from './helpers.ts';
 
-// KI-09: the cache stores the raw download; the preprocessor runs on every read, with identical error handling
+// The cache stores the raw download; the preprocessor runs on every read, with identical error handling
 const ws = createWorkspace();
 const scriptUrl = ws.writeScript(
     'preprocessor.mjs',
@@ -44,7 +44,7 @@ async function run(item: string) {
     return { loaded, errors };
 }
 
-test('T-PROC-PREPROCESSOR-IDEMPOTENCE: the cache holds the raw download, the preprocessor runs on every read', async () => {
+test('the cache holds the raw download, the preprocessor runs on every read', async () => {
     user.settings.preprocessor = async (_path, content) => ({ ...content, title: content['title'] + '+' });
     const first = await run('/content/test/a');
     assert.deepEqual(first.loaded, [{ ...raw, title: 'raw+' }]);

@@ -103,7 +103,7 @@ const failures = [
 ];
 
 for (const Lister of [WalkingLister, CrxLister]) {
-    test(`T-CACHE-LIST-FAILURE: ${Lister.name} preserves stale list bytes and date and retries after recovery`, async () => {
+    test(`${Lister.name} preserves stale list bytes and date and retries after recovery`, async () => {
         seed(listKey, [root, item]);
         const before = snapshot(listKey);
         for (const failure of failures) {
@@ -123,7 +123,7 @@ for (const Lister of [WalkingLister, CrxLister]) {
     });
 }
 
-test('T-CACHE-LIST-PARTIAL: a failed walking child is skipped; the rest of the tree is listed and cached', async () => {
+test('a failed walking child is skipped; the rest of the tree is listed and cached', async () => {
     seed(listKey, [root, item, item + '/grandchild']);
     const before = snapshot(listKey);
     partialWalk = true;
@@ -135,7 +135,7 @@ test('T-CACHE-LIST-PARTIAL: a failed walking child is skipped; the rest of the t
     assert.ok(snapshot(listKey).mtime > before.mtime);
 });
 
-test('T-CACHE-LIST-SHAPE: malformed CRX rows cannot become a partial or root-only cached list', async () => {
+test('malformed CRX rows cannot become a partial or root-only cached list', async () => {
     seed(listKey, [root, item]);
     const before = snapshot(listKey);
     status = 200;
@@ -203,7 +203,7 @@ for (const Processor of [WalkingProcessor, CrxWalkingProcessor]) {
     });
 }
 
-test('T-CACHE-PER-ITEM-TTL: a fresh legacy root stamp cannot make an expired item fresh', async () => {
+test('a fresh legacy root stamp cannot make an expired item fresh', async () => {
     seed(contentKey(item), oldContent);
     storage.updateTimestamp(scanningRoot);
     const stamp = snapshot(scanningRoot + '/.updated');
@@ -220,7 +220,7 @@ test('T-CACHE-PER-ITEM-TTL: a fresh legacy root stamp cannot make an expired ite
     assert.deepEqual(snapshot(scanningRoot + '/.updated'), stamp);
 });
 
-test('T-CACHE-OFFLINE-TTL: offline cache scans ignore age and never retry legacy errors over the network', async () => {
+test('offline cache scans ignore age and never retry legacy errors over the network', async () => {
     seed(contentKey(item), oldContent);
     seed(contentKey(root + '/legacy'), { _error: 'old failure' });
     const before = snapshot(contentKey(item));

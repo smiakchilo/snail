@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { load } from './helpers.ts';
 
-// KI-11: unlabeled cells keep their position among labelled ones; arrays and several values are stacked
+// Unlabeled cells keep their position among labelled ones; arrays and several values are stacked
 const log = await load<typeof import('../src/log/log.ts')>('log/log');
 log.format('csv');
 

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { after, test } from 'node:test';
 import { createWorkspace, load } from './helpers.ts';
 
-// KI-08: the walking lister lists DAM assets. A local mock server stands in for AEM
+// The walking lister lists DAM assets. A local mock server stands in for AEM
 const folder = (extra: Record<string, unknown> = {}) => ({ 'jcr:primaryType': 'sling:Folder', ...extra });
 const asset = { 'jcr:primaryType': 'dam:Asset' };
 const page = (extra: Record<string, unknown> = {}) => ({ 'jcr:primaryType': 'cq:Page', ...extra });
@@ -51,7 +51,7 @@ await readUserData(
     ),
 );
 
-test('T-LISTER-WALK-ASSETS: under /content/dam assets are listed, folders are traversed but not listed', async () => {
+test('under /content/dam assets are listed, folders are traversed but not listed', async () => {
     requested.length = 0;
     assert.deepEqual(await new WalkingLister().prepareList('/content/dam'), [
         '/content/dam/a/deep/y.pdf',
@@ -64,7 +64,7 @@ test('T-LISTER-WALK-ASSETS: under /content/dam assets are listed, folders are tr
     );
 });
 
-test('T-LISTER-WALK-ASSETS: a root that is itself an asset is listed; a missing root rejects the listing', async () => {
+test('a root that is itself an asset is listed; a missing root rejects the listing', async () => {
     assert.deepEqual(await new WalkingLister().prepareList('/content/dam/top.jpg'), ['/content/dam/top.jpg']);
     await assert.rejects(
         new WalkingLister().prepareList('/content/dam/missing'),
@@ -72,7 +72,7 @@ test('T-LISTER-WALK-ASSETS: a root that is itself an asset is listed; a missing 
     );
 });
 
-test('T-LISTER-WALK-SKIP: an unreadable branch is skipped with a warning naming each path and reason', async (t) => {
+test('an unreadable branch is skipped with a warning naming each path and reason', async (t) => {
     const output: string[] = [];
     // Pass writes through: the test runner reports results over this stream too
     const write = process.stdout.write.bind(process.stdout);

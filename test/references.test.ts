@@ -43,7 +43,7 @@ test('direct references (maxDepth 0)', async () => {
     );
 });
 
-test('T-REFS-MULTI-CALL-SAME-PATH: every call for the same page settles', async () => {
+test('every call for the same page settles', async () => {
     assert.deepEqual(
         (await sameReferences).map((r) => r.getPath()),
         ['/content/n3'],
@@ -54,13 +54,13 @@ test('T-REFS-MULTI-CALL-SAME-PATH: every call for the same page settles', async 
     );
 });
 
-test('T-REFS-NON-PAGE-NODE: components and unscanned pages resolve with an empty result', async () => {
+test('components and unscanned pages resolve with an empty result', async () => {
     assert.deepEqual(await componentRefs, []);
     assert.equal(await componentReferrer, undefined);
     assert.deepEqual(await unscannedRefs, []);
 });
 
-test('T-REFS-LATE-CALL: a call after finalize() resolves with an empty result', async () => {
+test('a call after finalize() resolves with an empty result', async () => {
     assert.deepEqual(await n2.findReferences(), []);
     assert.equal(await n2.findReferrer(), undefined);
     rm.default().begin(true);
@@ -75,7 +75,7 @@ test('T-REFS-LATE-CALL: a call after finalize() resolves with an empty result', 
     );
 });
 
-test('T-REFS-NOT-ENABLED: a call while the graph is off is rejected with a clear error', async () => {
+test('a call while the graph is off is rejected with a clear error', async () => {
     rm.default().begin(false);
     await assert.rejects(n2.findReferences(), /not enabled.*references: true/);
     await assert.rejects(n2.findReferrer(), /not enabled/);
@@ -96,7 +96,7 @@ test('a page without links has no references', async () => {
     assert.deepEqual(await noRefs, []);
 });
 
-test('KI-35: obtainedVia names the page holding each link, and repeated deep queries give the same chains', async () => {
+test('obtainedVia names the page holding each link, and repeated deep queries give the same chains', async () => {
     rm.default().begin(true);
     [n1, n2, n3, n4, n5, n6].forEach((p) => rm.default().checkIn(p));
     const first = n1.findReferences();

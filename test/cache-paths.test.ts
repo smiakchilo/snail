@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createWorkspace, load } from './helpers.ts';
 
-// KI-36: item paths of an offline scan come from the directory layout, not from text matching
+// Item paths of an offline scan come from the directory layout, not from text matching
 const ws = createWorkspace();
 const host = 'fixture.local';
 const root = '/content/test';
@@ -28,7 +28,7 @@ assert.ok(user);
 const { CacheProcessor } =
     await load<typeof import('../src/processor/processor-cache.ts')>('processor/processor-cache');
 
-test('KI-36: a cache scan lists the directories holding exactly content.json, whatever the path contains', async () => {
+test('a cache scan lists the directories holding exactly content.json, whatever the path contains', async () => {
     const loaded: string[] = [];
     const errors: unknown[] = [];
     await new CacheProcessor().processItems(
