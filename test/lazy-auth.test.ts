@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createWorkspace, srcUrl } from './helpers.ts';
+import { cacheHost, createWorkspace, srcUrl } from './helpers.ts';
 
 const seen: Array<{ method: string; url: string; cookie: string | undefined }> = [];
 let rejectLogin = false;
@@ -93,19 +93,22 @@ async function run(
 ) {
     seen.length = 0;
     const ws = createWorkspace();
-    const host = options.savedSso ? 'author.adobeaemcloud.com' : '127.0.0.1';
+    const host = options.savedSso ? 'author.adobeaemcloud.com' : cacheHost(url);
+    const serverPort = (server.address() as AddressInfo).port;
+    // The folder of a server in the cache includes its port; the saved session is named after the host only
+    const cacheFolder = options.savedSso ? `${host}_${serverPort}` : host;
     if (options.list) {
-        const dir = join(ws.dir, 'cache', host, '.lists');
+        const dir = join(ws.dir, 'cache', cacheFolder, '.lists');
         mkdirSync(dir, { recursive: true });
         writeFileSync(join(dir, 'content-test.json'), JSON.stringify(options.list));
     }
     for (const item of options.content ?? []) {
-        ws.putContent(host, item, { 'jcr:primaryType': 'cq:PageContent' });
+        ws.putContent(cacheFolder, item, { 'jcr:primaryType': 'cq:PageContent' });
     }
     for (const item of options.staleContent ?? []) {
-        ws.putContent(host, item, { 'jcr:primaryType': 'cq:PageContent' });
+        ws.putContent(cacheFolder, item, { 'jcr:primaryType': 'cq:PageContent' });
         const old = new Date(Date.now() - 2 * 86400000);
-        utimesSync(join(ws.dir, 'cache', host, item, 'content.json'), old, old);
+        utimesSync(join(ws.dir, 'cache', cacheFolder, item, 'content.json'), old, old);
     }
     if (options.savedSso) {
         mkdirSync(join(ws.dir, 'auth'), { recursive: true });
@@ -118,7 +121,7 @@ async function run(
         'lazy.mjs',
         `import { fetch, fetchSync, getResourceUrl } from ${JSON.stringify(srcUrl('api'))};
 export const settings = ${JSON.stringify({
-            url: options.savedSso ? `http://${host}:${(server.address() as AddressInfo).port}` : url,
+            url: options.savedSso ? `http://${host}:${serverPort}` : url,
             path: options.path ?? '/content/test',
             ...(options.cacheOnly === undefined ? {} : { cacheOnly: options.cacheOnly }),
             ...(options.savedSso ? { proxy: proxyUrl } : { auth: 'user:pass' }),

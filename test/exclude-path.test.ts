@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, test } from 'node:test';
 import type { Span } from '../src/types.ts';
-import { createWorkspace, load } from './helpers.ts';
+import { cacheHost, createWorkspace, load } from './helpers.ts';
 
 const requests: string[] = [];
 const server = createServer((req, res) => {
@@ -115,7 +115,7 @@ test('without exclusions all items are processed', async () => {
 
 test('cache-only scans do not read excluded content but retain non-excluded descendants', async (t) => {
     for (const item of items) {
-        ws.putContent('127.0.0.1', item, { 'jcr:primaryType': 'cq:PageContent' });
+        ws.putContent(cacheHost(url), item, { 'jcr:primaryType': 'cq:PageContent' });
     }
     const reads: string[] = [];
     const getAsync = storage.getAsync.bind(storage);

@@ -20,7 +20,7 @@ export class CacheProcessor extends Processor {
             async () =>
                 (
                     await listCachedItems(
-                        path.join(storage.instance().dir, cacheOptions.root, itemSet.root),
+                        path.join(storage.instance().dir, cacheOptions.root, storage.itemKey(itemSet.root)),
                         path.join(storage.instance().dir, cacheOptions.root),
                     )
                 ).filter((item) => !this.isExcluded(item)),
@@ -43,7 +43,7 @@ export class CacheProcessor extends Processor {
 
     // An offline scan reads every item from the cache, whatever `cacheResourceContent` says
     protected override contentCacheOptions(): CacheOptions {
-        return { enabled: true, root: 'cache/' + new URL(this.settings.url).hostname };
+        return { enabled: true, root: storage.cacheRoot(this.settings.url) };
     }
 
     protected override readCached(item: string, cacheOptions: CacheOptions): Promise<unknown> {
@@ -58,7 +58,8 @@ export class CacheProcessor extends Processor {
 
 /**
  * Lists the item paths that have a cached `content.json` under `dir`, depth-first in directory order. Directories are
- * read in parallel
+ * read in parallel. The path of an item is the folder path, unless the folder holds a `~path` file with the real
+ * path (for names that the cache folder cannot spell) that agrees with the folder
  */
 async function listCachedItems(dir: string, hostDir: string): Promise<string[]> {
     const entries = await fs.promises.readdir(dir, { withFileTypes: true });
@@ -74,9 +75,25 @@ async function listCachedItems(dir: string, hostDir: string): Promise<string[]> 
             if (entry.name !== 'content.json') {
                 return [];
             }
-            const itemPath = path.relative(hostDir, dir).split(path.sep).join('/');
-            return itemPath && !itemPath.startsWith('..') ? ['/' + itemPath] : [];
+            const folderPath = path.relative(hostDir, dir).split(path.sep).join('/');
+            if (!folderPath || folderPath.startsWith('..')) {
+                return [];
+            }
+            const hasRealPath = entries.some((other) => other.name === storage.ITEM_PATH_FILE && other.isFile());
+            const realPath = hasRealPath ? await readRealPath(path.join(dir, storage.ITEM_PATH_FILE)) : undefined;
+            return [
+                realPath !== undefined && storage.itemKey(realPath) === '/' + folderPath ? realPath : '/' + folderPath,
+            ];
         }),
     );
     return nested.flat();
+}
+
+async function readRealPath(file: string): Promise<string | undefined> {
+    try {
+        const text = (await fs.promises.readFile(file, 'utf8')).trim();
+        return text.startsWith('/') ? text : undefined;
+    } catch {
+        return undefined;
+    }
 }

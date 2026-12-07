@@ -149,7 +149,7 @@ export class Processor {
     protected contentCacheOptions(): CacheOptions {
         return {
             enabled: !!this.settings.cacheResourceContent,
-            root: 'cache/' + new URL(this.settings.url).hostname,
+            root: storage.cacheRoot(this.settings.url),
             maxAge: this.settings.cacheResourceContent,
         };
     }
@@ -293,7 +293,7 @@ export class Processor {
         for (const path of paths) {
             taskQueue.submit(async () => {
                 try {
-                    const raw = await storage.instance().getAsync(root + path + '/content.json');
+                    const raw = await storage.instance().getAsync(storage.contentKey(root, path));
                     const content =
                         isValidJcrObject(raw) && !raw['_error'] && this.settings.preprocessor
                             ? await this.settings.preprocessor(path, raw)
@@ -330,7 +330,7 @@ async function readFromCache(path: string, cacheOptions: CacheOptions): Promise<
     if (!cacheOptions.enabled) {
         return null;
     }
-    const cacheKey = cacheOptions.root + path + '/content.json';
+    const cacheKey = storage.contentKey(cacheOptions.root, path);
     const cached = await storage.instance().getAsync(cacheKey, cacheOptions.maxAge);
     // Online runs retry legacy error/invalid entries; offline scans must never fall through to a download
     if (cacheOptions.maxAge && (!isValidJcrObject(cached) || cached['_error'])) {
@@ -343,8 +343,13 @@ function store(path: string, cacheOptions: CacheOptions, content: unknown): void
     if (!cacheOptions.enabled) {
         return;
     }
-    const cacheKey = cacheOptions.root + path + '/content.json';
+    const cacheKey = storage.contentKey(cacheOptions.root, path);
     storage.instance().set(cacheKey, content || '{}');
+    // An item whose folder name is not its path keeps its real path next to the content, for offline scans
+    const itemFolder = cacheOptions.root + storage.itemKey(path);
+    if (itemFolder !== cacheOptions.root + path) {
+        storage.instance().set(itemFolder + '/' + storage.ITEM_PATH_FILE, path);
+    }
 }
 
 /* ------------------

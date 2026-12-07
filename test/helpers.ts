@@ -66,6 +66,13 @@ export function normalizeHtml(html: string): string {
 export const FIXTURE_HOST = 'fixture.local';
 
 /**
+ * The name of a server's folder in the cache: its host, with the port after an underscore
+ */
+export function cacheHost(url: string): string {
+    return new URL(url).host.replace(':', '_');
+}
+
+/**
  * Seeds the offline content cache used by the `test/fixtures/scan-*` scripts
  */
 export function seedFixtureCache(ws: Workspace): void {

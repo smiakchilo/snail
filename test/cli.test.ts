@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { after, test } from 'node:test';
-import { createWorkspace, load, srcUrl } from './helpers.ts';
+import { cacheHost, createWorkspace, load, srcUrl } from './helpers.ts';
 
 // Command-line options. The end-to-end run is offline: `cache:` content, no browser, and no request at all
 const { parseArguments } = await load<typeof import('../src/cli.ts')>('cli');
@@ -43,7 +43,10 @@ after(() => {
 async function runOffline(direct: boolean): Promise<void> {
     requests.length = 0;
     const ws = createWorkspace();
-    ws.putContent('127.0.0.1', 'content/test/home', { 'jcr:primaryType': 'cq:PageContent', 'jcr:title': 'Home' });
+    ws.putContent(cacheHost(baseUrl), 'content/test/home', {
+        'jcr:primaryType': 'cq:PageContent',
+        'jcr:title': 'Home',
+    });
     const scriptUrl = ws.writeScript(
         'no-open.mjs',
         `

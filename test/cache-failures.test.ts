@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync, utimesSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, test } from 'node:test';
-import { createWorkspace, load } from './helpers.ts';
+import { cacheHost, createWorkspace, load } from './helpers.ts';
 
 const ws = createWorkspace();
 const root = '/content/test';
@@ -72,9 +72,9 @@ const { CrxWalkingProcessor } =
 const { CacheProcessor } =
     await load<typeof import('../src/processor/processor-cache.ts')>('processor/processor-cache');
 const storage = instance();
-const listKey = 'cache/127.0.0.1/.lists/content-test.json';
-const contentKey = (path: string) => 'cache/127.0.0.1' + path + '/content.json';
-const scanningRoot = 'cache/127.0.0.1' + root;
+const listKey = `cache/${cacheHost(url)}/.lists/content-test.json`;
+const contentKey = (path: string) => `cache/${cacheHost(url)}` + path + '/content.json';
+const scanningRoot = `cache/${cacheHost(url)}` + root;
 const staleTime = new Date(Date.now() - 3 * 86400000);
 
 function seed(key: string, value: unknown): void {

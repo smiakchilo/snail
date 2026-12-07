@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createWorkspace } from './helpers.ts';
+import { cacheHost, createWorkspace } from './helpers.ts';
 
 // Runs every script in script/samples through the real runner (src/app.ts --no-open), offline, against a small
 // WKND-like content cache. A local mock server stands in for AEM: it answers the login and the asset checks of
@@ -25,7 +25,6 @@ cpSync(new URL('../script/samples/', import.meta.url), SAMPLES_DIR, {
 });
 cpSync(new URL('./fixtures/samples-setup.ts', import.meta.url), new URL('_setup.ts', SAMPLES_DIR));
 after(() => rmSync(SAMPLES_DIR, { recursive: true, force: true }));
-const HOST = '127.0.0.1';
 
 const C = {
     button: 'wknd/components/button',
@@ -52,6 +51,25 @@ const asset = (format: string, size: number, props: Record<string, unknown> = {}
     'jcr:primaryType': 'dam:AssetContent',
     'cq:lastReplicationAction': 'Activate',
     metadata: { 'dc:format': format, 'dam:size': size, ...props },
+});
+
+const requests: Array<{ method: string; url: string }> = [];
+const server = createServer((req, res) => {
+    requests.push({ method: req.method ?? '', url: req.url ?? '' });
+    if (req.method === 'POST') {
+        res.setHeader('Set-Cookie', 'login-token=test; Path=/');
+    } else if (req.url?.startsWith('/content/dam/') && req.url.endsWith('.json')) {
+        res.statusCode = req.url.includes('missing') ? 404 : 200;
+    }
+    res.end('{}');
+});
+await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+// The cache folder of the mock server, which has a port
+const HOST = cacheHost(url);
+after(() => {
+    server.closeAllConnections();
+    server.close();
 });
 
 ws.putContent(
@@ -187,23 +205,6 @@ ws.putContent(
 );
 ws.putContent(HOST, 'content/dam/wknd/en/ski.jpg', asset('image/jpeg', 300 * 1024));
 ws.putContent(HOST, 'content/dam/wknd/en/guide.pdf', asset('application/pdf', 50 * 1024));
-
-const requests: Array<{ method: string; url: string }> = [];
-const server = createServer((req, res) => {
-    requests.push({ method: req.method ?? '', url: req.url ?? '' });
-    if (req.method === 'POST') {
-        res.setHeader('Set-Cookie', 'login-token=test; Path=/');
-    } else if (req.url?.startsWith('/content/dam/') && req.url.endsWith('.json')) {
-        res.statusCode = req.url.includes('missing') ? 404 : 200;
-    }
-    res.end('{}');
-});
-await new Promise<void>((resolve) => server.listen(0, HOST, resolve));
-const url = `http://${HOST}:${(server.address() as AddressInfo).port}`;
-after(() => {
-    server.closeAllConnections();
-    server.close();
-});
 
 async function runSample(file: string): Promise<{ report: string; requests: typeof requests }> {
     requests.length = 0;

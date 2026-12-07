@@ -26,8 +26,7 @@ export class Lister {
 
         for (const path of paths) {
             const cacheKey =
-                'cache/' +
-                new URL(this.settings.url).hostname +
+                storage.cacheRoot(this.settings.url) +
                 '/.lists/' +
                 path.replace(/^[\\/]/, '').replace(/[\\/]+/g, '-') +
                 '.json';
