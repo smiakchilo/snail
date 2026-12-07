@@ -196,9 +196,9 @@ Idioms:
   the values stack inside the cell.
 - **Aggregates:** collect into module-level `Map`s in `page()`, emit rows in `after()`.
 
-HTML specifics: cell text is **raw HTML**: escape untrusted strings with `getValue({ escapeHtml: true })`. Falsy
-values (`0`, `false`, `''`) render blank, so pass numbers as strings (`String(n)`). Paths and URLs become links
-automatically. A one-column table collapses into a single row: use at least two columns.
+HTML specifics: cell text is **raw HTML**: escape untrusted strings with `getValue({ escapeHtml: true })`. `0` and
+`false` are shown; only an empty value (`''`, `undefined`, `null`) renders blank. Paths and URLs become links
+automatically. A one-column table has one row per cell.
 
 CSV specifics: the header is written with the first row, so a column first used in a later row is **dropped with
 an error on the console only** — declare all columns with `log.table(...)`. Repeating a label in one row stacks the values in one cell.

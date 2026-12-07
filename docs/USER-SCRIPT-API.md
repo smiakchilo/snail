@@ -139,7 +139,7 @@ Signatures: `findReferences(filterOrOptions?, options?)`, `findReferrers(filterO
 | `log.cell(value)` | — | unlabeled cell | |
 | `log.cell(label, [a, b])` | — | HTML: numbered sub-cells `1. a`, `2. b` | |
 | `log.cell([x, y])` | — | each element as an unlabeled cell | |
-| `log.table('A', 'B', …)` | — | fixes column order/names (HTML: before the first flush). Names are used **verbatim**: they must equal the `toCaption` form of the later `cell()` labels or extra columns appear | |
+| `log.table('A', 'B', …)` | — | fixes column order/names (HTML: before the first flush). Names are turned into captions like `cell()` labels (`'lastModified'` → `Last Modified`), so either spelling matches | |
 | `log.footnote(label, text)` / `log.footnote(text)` | — | note attached to the last cell; `text` that is an `http(s)` URL becomes a link chip; otherwise click-to-expand note. CSV: appended to the last-written cell of the pending row | |
 | `log.info(...)`, `log.file(...)` | `info` yes, `file` no | plain item | `'#text'`/`<li>` → numbered list; `'- text'`/`'* text'` → bullet; else paragraph. An object argument → one cell per key. CSV: a quoted line |
 | `log.title(text)` | — | report title (`<title>` + `<h1>`) | HTML only sensibly; in CSV it becomes a `# text` line before the header |
@@ -157,10 +157,10 @@ a report or lock its format; use `log.file` or `log.cell` if a diagnostic is int
 
 HTML (`TableAppender`) **[verified]**:
 - Columns are created in order of first appearance of each label (`toCaption` capitalises the first letter and splits camelCase: `'pageTitle'` → `'Page Title'`; acronym runs stay together, so `'Size KB'` stays `'Size KB'`). After a 10 MB flush, new columns can no longer be added to the written part of the table.
-- A **new row starts when the first column's label is written again**, but only once the table has ≥ 2 columns. A table with a single column collapses into one row of stacked sub-rows.
+- A **new row starts when the first column's label is written again**; in a table with a single column every cell is its own row.
 - Writing a label that already has content in the current row **adds a stacked sub-row** to that cell (e.g. a page with five matching components: one `Page` cell, five `Component` sub-cells; other columns get `rowspan`).
 - Missing cells are padded with `&nbsp;`; columns discovered later are added and earlier rows are padded.
-- Falsy values (`0`, `false`, `''`, `undefined`) render as blank (`&nbsp;`) — pass strings (`String(0)`) when zero matters.
+- `0` and `false` are shown as text; only an empty value (`''`, `undefined`, `null`) renders as blank (`&nbsp;`).
 - Cell content is raw HTML. Auto-links: any `https?://…` and `/apps|/conf|/content|/etc|/libs/…` path gets an anchor, and internal paths get `edit` and `crx` chips. A terminal colon on a repository path is treated as punctuation, not part of the link; namespace colons within the path remain. Use `getValue({ escapeHtml: true })` for untrusted **string** values (object values are `JSON.stringify`-ed unescaped — escape the resulting string yourself, e.g. `String(x).replace(/</g, '&lt;').replace(/>/g, '&gt;')`), `<br>`/`\n` for line breaks (`\n` → `<br>`).
 
 CSV (`CsvAppender`) **[verified]**:

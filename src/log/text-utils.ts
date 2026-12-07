@@ -38,7 +38,7 @@ export function toHtmlString(...args: unknown[]): string {
 }
 
 function toHtml(value: unknown): string {
-    if (!value) {
+    if (value === undefined || value === null || value === '') {
         return '&nbsp;';
     }
     let result = String(value).replace(/\n/g, '<br>');

@@ -143,7 +143,7 @@ export class CsvAppender extends FileAppender {
     }
 
     table(...args: unknown[]): void {
-        const stringArgs = args.filter(Boolean).map((a) => String(a));
+        const stringArgs = args.filter(Boolean).map((a) => toCaption(String(a)));
         if (stringArgs.length === 0) {
             return;
         }

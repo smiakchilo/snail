@@ -38,7 +38,7 @@ export function cell(values: unknown[]): void;
  * HTML report: the values are joined with spaces and inserted as raw HTML (so escape untrusted text, for example
  * with `Node.getValue({ escapeHtml: true })`); URLs and AEM paths (`/content/...`, `/apps/...`, `/conf/...`,
  * `/etc/...`, `/libs/...`) become links with `edit` and `crx` shortcuts; line breaks become `<br>`;
- * objects are rendered as `Key: value` pairs. An empty value, `0` and `false` render as a blank cell.
+ * objects are rendered as `Key: value` pairs. An empty value (`''`, `undefined`, `null`) renders as a blank cell; `0` and `false` are shown.
  * Writing the same label twice in one row stacks the values as sub-rows of the cell. When the value is an array,
  * each element becomes a numbered sub-row (`1. a`, `2. b`)
  *
@@ -160,8 +160,8 @@ export function screen(...args: unknown[]): void {
 /**
  * Fixes the names and order of the report table columns, so that rows that skip cells still line up and CSV gets a
  * complete header. Call it before the first `cell()`, because the columns of a table that has already begun
- * cannot be reliably changed, and the labels used in `cell()` must match these names after they are turned into
- * captions (`pageTitle` becomes `Page title`)
+ * cannot be reliably changed. The names are turned into captions like the `cell()` labels (`pageTitle` becomes
+ * `Page Title`), so either spelling matches
  *
  * @param columns - The column names in the desired order; falsy names are dropped
  */

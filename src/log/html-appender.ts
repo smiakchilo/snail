@@ -84,7 +84,7 @@ export class HtmlAppender extends FileAppender {
     }
 
     table(...args: unknown[]): void {
-        const stringArgs = args.filter(Boolean).map((a) => String(a));
+        const stringArgs = args.filter(Boolean).map((a) => toCaption(String(a)));
         if (stringArgs.length === 0) {
             return;
         }
@@ -218,7 +218,7 @@ class TableAppender {
             this.updateHeader();
             columnIndex = this.columns.length - 1;
         }
-        const newRowNeeded = (columnIndex === 0 && this.columns.length > 1) || this.rows.length === 0;
+        const newRowNeeded = columnIndex === 0 || this.rows.length === 0;
         if (newRowNeeded) {
             if (this.bufferSize > BUFFER_SIZE_THRESHOLD) {
                 this.flush();
