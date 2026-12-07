@@ -1,248 +1,266 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <title>Scan Results</title>
-  <style>
-      html,body {
-          font-family: sans-serif;
-          line-height: 1.2rem;
-          margin: 1rem;
-          position: relative;
-      }
-      a {
-          color: #003251;
-          text-decoration: none;
-      }
-      h1,h2,h3,h4,h5,h6 {
-          color: #003251;
-          line-height: 1;
-          word-wrap: break-word;
-      }
-      code {
-          color: #666;
-          font-family: unset;
-          word-break: break-all;
-      }
-      code a {
-          color: #438aba;
-      }
-      iframe {
-          border: none;
-          border-radius: 0.25rem;
-          height: 2rem;
-          margin: 0.5rem 0;
-          width: 100%;
-      }
-      note {
-          background-color: #efefef;
-          border-radius: 0.2rem;
-          color: #808080;
-          cursor: pointer;
-          font-size: 0.75rem;
-          margin: 0 0.25rem;
-          padding: 0.15rem 0.25rem;
-          word-break: keep-all;
-      }
-      note + note, note + wbr + note, note + wbr + wbr + note {
-          margin-left: 0;
-      }
-      note a {
-          color: #808080;
-      }
-      note:hover, note a:hover {
-          color: #003251;
-      }
-      note:has(+note-content.visible) {
-          display: none;
-      }
-      note-content {
-          background-color: #efefef;
-          border-radius: 0.2rem;
-          color: #444;
-          display: none;
-          font-size: 0.8rem;
-          margin: 0.2rem 0;
-          padding: 0.3rem 2rem 0.3rem 0.5rem;
-          position: relative;
-          word-break: break-word;
-      }
-      note-content h5 {
-          color: #444;
-          margin: 0 0 0.5rem;
-          text-transform: capitalize;
-      }
-      note-content note {
-          background-color: #fff;
-      }
-      note-content .close {
-          cursor: pointer;
-          position: absolute;
-          right: 0.75rem;
-          top: 0.2rem;
-      }
-      ol {
-          margin: 0 0 0 2rem;
-          padding: 0;
-      }
-      p {
-          margin: 0.5rem 0;
-      }
-      table {
-          border-collapse: collapse;
-          width: 100%;
-      }
-      th,td {
-          border: 1px solid #ccc;
-          padding: 0.5rem;
-          position: relative;
-          text-align: left;
-          vertical-align: top;
-          word-break: break-word;
-      }
-      td {
-          height: 0;
-      }
-      tool {
-          background-position: center;
-          background-repeat: no-repeat;
-          background-size: 0.9rem;
-          box-sizing: border-box;
-          cursor: pointer;
-          display: inline-block;
-          font-weight: normal;
-          height: 1.4rem;
-          opacity: 0.75;
-          width: 1.4rem;
-      }
-      tool:hover {
-          border: 1px Solid #ccc;
-          border-radius: 0.25rem;
-          opacity: 1;
-      }
-      tool[cmd="copy"] {
-          background-image: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" viewBox="0 0 434 487.3" shape-rendering="geometricPrecision" text-rendering="geometricPrecision" image-rendering="optimizeQuality" fill-rule="evenodd" clip-rule="evenodd"><path fill="%23aaa" d="M413.3 79.2h-65.6V20.7C347.7 9.3 338.4 0 327 0H20.7A20.7 20.7 0 0 0 0 20.7v366.8c0 11.4 9.3 20.7 20.7 20.7h65.8v58.4c0 11.5 9.3 20.7 20.7 20.7h306c11.5 0 20.8-9.2 20.8-20.7V100c0-11.5-9.3-20.7-20.7-20.7M41.4 366.7V41.4h264.7v37.8h-199a20.7 20.7 0 0 0-20.6 20.7v266.8zM392.6 446H128V120.6h264.6z" fill-rule="nonzero"/></svg>');
-      }
-      tool[cmd="copy-unique"] {
-          background-image: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" viewBox="0 0 1080 1212.7" shape-rendering="geometricPrecision" text-rendering="geometricPrecision" image-rendering="optimizeQuality" fill-rule="evenodd" clip-rule="evenodd"><path fill="%23aaa" d="M51.6 0h761.7a51.7 51.7 0 0 1 51.6 51.6V197h163.6a51.7 51.7 0 0 1 51.6 51.5v912.7a51.7 51.7 0 0 1-51.6 51.5H266.8a51.7 51.7 0 0 1-51.6-51.5v-145.4H51.6A51.7 51.7 0 0 1 0 964.2V51.6A51.7 51.7 0 0 1 51.6 0m710.1 197v-94H103.5v809.6h111.7V248.4a51.7 51.7 0 0 1 51.6-51.5zm-380 493.8 38.1-118c88.4 31 152.2 57.9 192.4 80.7q-16-150.7-16.8-207.3h121.4q-2.4 82.4-19.4 206.4a1436 1436 0 0 1 196.7-79.8l38.1 118q-105.5 35.1-207.1 46.7 50.7 44.2 143 157.6l-99.7 71A2073 2073 0 0 1 654 786.8q-62 117.7-108.6 179.3l-98-71q96.3-119.1 138-157.5a3137 3137 0 0 1-203.8-46.7m-63-390.7h658.2v809.5H318.7z"/></svg>');
-      }
-      tr:has(+.trail) td:not([rowspan]) {
-          border-bottom: none;
-      }
-      .trail td {
-          border-top: none;
-      }
-      .trail.last td {
-          height: 100%;
-      }
-      .error {
-          color: #850000;
-      }
-      .ord {
-          text-align: center;
-          width: .1%;
-          word-break: keep-all;
-      }
-      .toolbar {
-          margin: 0.4rem 0;
-          text-align: right;
-      }
-      th .toolbar {
-          height: 1.6rem;
-          margin: 0;
-          position: absolute;
-          right: 0.4rem;
-          top: 50%;
-          transform: translateY(-50%);
-      }
-      .visible {
-          display: block;
-      }
-      .warn {
-          color: #c26e00;
-      }
-      @media print {
-          note-content,note,tool {
-              display: none;
-          }
-      }
-  </style>
-  <script>
-    document.addEventListener('click', onClick);
-    function onClick(e) {
-        let clicked;
-        if ((clicked = e.target.closest('.close'))) {
-            return onNoteCloseClick(clicked);
-        } else if ((clicked = e.target.closest('note:has(+note-content)'))) {
-            return onNoteClick(clicked);
-        } else if ((clicked = e.target.closest('tool[cmd="copy"],tool[cmd="copy-unique"]'))) {
-            return onToolCopyClick(clicked);
-        }
-    }
-    function onNoteCloseClick(target) {
-        const noteContent = target.closest('note-content');
-        noteContent.classList.remove('visible');
-    }
-    function onNoteClick(target) {
-        const noteContent = target.nextElementSibling;
-        if (!noteContent.matches('.visible')) {
-            document.querySelectorAll('note-content.visible').forEach(m => m.classList.remove('visible'));
-        }
-        noteContent.classList.toggle('visible');
-    }
-    function onToolCopyClick(target) {
-        let clipboardData;
-        let clipboardContentToken;
-        if (target.closest('th')) {
-            const th = target.closest('th');
-            const columnIndex = th.classList[0].replace('col', '');
-            const tableId = th.closest('table').id;
-            let content = [];
-            document.querySelectorAll(`#${tableId} td.col${columnIndex}`)
-                .forEach((td) => {
-                    if (td.textContent.trim().length > 0) {
-                        content.push(td.outerHTML)
-                    }
-                });
-            if (target.closest('[cmd]').getAttribute('cmd') === 'copy-unique') {
-                content = Array.from(new Set(content));
+    <head>
+        <title>Scan Results</title>
+        <style>
+            html,
+            body {
+                font-family: sans-serif;
+                line-height: 1.2rem;
+                margin: 1rem;
+                position: relative;
             }
-            clipboardData = createClipboardData(content);
-            clipboardContentToken = 'Column';
-        } else {
-            const toolbar = target.closest('.toolbar');
-            const table = toolbar.nextElementSibling;
-            clipboardData = createClipboardData(table.outerHTML);
-            clipboardContentToken = 'Table';
-        }
-        if (!clipboardData) {
-            return;
-        }
-        navigator.clipboard.write(clipboardData)
-            .then(() => alert(clipboardContentToken + ' copied to the clipboard'))
-            .catch((e) => alert('Failed to copy content to the clipboard: ' + e.message));
-    }
-    function createClipboardData(text) {
-        let effectiveText = Array.isArray(text) ?
-            `<table>${text.map((td) => '<tr>' + td + '</tr>').join('')}</table>` :
-            text;
-        const container = document.createElement('div');
-        container.innerHTML = effectiveText;
-        container.querySelectorAll('note,note-content,tool').forEach((e) => e.remove());
-        const tabulatedContent = Array.from(container.querySelectorAll('tr'))
-            .map((tr) => Array.from(tr.querySelectorAll('th,td')).map((td) => td.textContent).join('\t'))
-            .join('\n');
-        const textPlainBlob = new Blob([tabulatedContent], { type: 'text/plain' });
-        const textHtmlBlob = new Blob([container.innerHTML], { type: 'text/html'});
-        return [new ClipboardItem({
-            'text/plain': textPlainBlob,
-            'text/html': textHtmlBlob
-        })];
-    }
-  </script>
-</head>
-<body>
-<!--(splitmode) <iframe src="nav.html?parent={parent}"></iframe> -->
-<!--body-->
-<!--(splitmode) <iframe src="nav.html?parent={parent}"></iframe>-->
-</body>
+            a {
+                color: #003251;
+                text-decoration: none;
+            }
+            h1,
+            h2,
+            h3,
+            h4,
+            h5,
+            h6 {
+                color: #003251;
+                line-height: 1;
+                word-wrap: break-word;
+            }
+            code {
+                color: #666;
+                font-family: unset;
+                word-break: break-all;
+            }
+            code a {
+                color: #438aba;
+            }
+            iframe {
+                border: none;
+                border-radius: 0.25rem;
+                height: 2rem;
+                margin: 0.5rem 0;
+                width: 100%;
+            }
+            note {
+                background-color: #efefef;
+                border-radius: 0.2rem;
+                color: #808080;
+                cursor: pointer;
+                font-size: 0.75rem;
+                margin: 0 0.25rem;
+                padding: 0.15rem 0.25rem;
+                word-break: keep-all;
+            }
+            note + note,
+            note + wbr + note,
+            note + wbr + wbr + note {
+                margin-left: 0;
+            }
+            note a {
+                color: #808080;
+            }
+            note:hover,
+            note a:hover {
+                color: #003251;
+            }
+            note:has(+ note-content.visible) {
+                display: none;
+            }
+            note-content {
+                background-color: #efefef;
+                border-radius: 0.2rem;
+                color: #444;
+                display: none;
+                font-size: 0.8rem;
+                margin: 0.2rem 0;
+                padding: 0.3rem 2rem 0.3rem 0.5rem;
+                position: relative;
+                word-break: break-word;
+            }
+            note-content h5 {
+                color: #444;
+                margin: 0 0 0.5rem;
+                text-transform: capitalize;
+            }
+            note-content note {
+                background-color: #fff;
+            }
+            note-content .close {
+                cursor: pointer;
+                position: absolute;
+                right: 0.75rem;
+                top: 0.2rem;
+            }
+            ol {
+                margin: 0 0 0 2rem;
+                padding: 0;
+            }
+            p {
+                margin: 0.5rem 0;
+            }
+            table {
+                border-collapse: collapse;
+                width: 100%;
+            }
+            th,
+            td {
+                border: 1px solid #ccc;
+                padding: 0.5rem;
+                position: relative;
+                text-align: left;
+                vertical-align: top;
+                word-break: break-word;
+            }
+            td {
+                height: 0;
+            }
+            tool {
+                background-position: center;
+                background-repeat: no-repeat;
+                background-size: 0.9rem;
+                box-sizing: border-box;
+                cursor: pointer;
+                display: inline-block;
+                font-weight: normal;
+                height: 1.4rem;
+                opacity: 0.75;
+                width: 1.4rem;
+            }
+            tool:hover {
+                border: 1px Solid #ccc;
+                border-radius: 0.25rem;
+                opacity: 1;
+            }
+            tool[cmd='copy'] {
+                background-image: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" viewBox="0 0 434 487.3" shape-rendering="geometricPrecision" text-rendering="geometricPrecision" image-rendering="optimizeQuality" fill-rule="evenodd" clip-rule="evenodd"><path fill="%23aaa" d="M413.3 79.2h-65.6V20.7C347.7 9.3 338.4 0 327 0H20.7A20.7 20.7 0 0 0 0 20.7v366.8c0 11.4 9.3 20.7 20.7 20.7h65.8v58.4c0 11.5 9.3 20.7 20.7 20.7h306c11.5 0 20.8-9.2 20.8-20.7V100c0-11.5-9.3-20.7-20.7-20.7M41.4 366.7V41.4h264.7v37.8h-199a20.7 20.7 0 0 0-20.6 20.7v266.8zM392.6 446H128V120.6h264.6z" fill-rule="nonzero"/></svg>');
+            }
+            tool[cmd='copy-unique'] {
+                background-image: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" viewBox="0 0 1080 1212.7" shape-rendering="geometricPrecision" text-rendering="geometricPrecision" image-rendering="optimizeQuality" fill-rule="evenodd" clip-rule="evenodd"><path fill="%23aaa" d="M51.6 0h761.7a51.7 51.7 0 0 1 51.6 51.6V197h163.6a51.7 51.7 0 0 1 51.6 51.5v912.7a51.7 51.7 0 0 1-51.6 51.5H266.8a51.7 51.7 0 0 1-51.6-51.5v-145.4H51.6A51.7 51.7 0 0 1 0 964.2V51.6A51.7 51.7 0 0 1 51.6 0m710.1 197v-94H103.5v809.6h111.7V248.4a51.7 51.7 0 0 1 51.6-51.5zm-380 493.8 38.1-118c88.4 31 152.2 57.9 192.4 80.7q-16-150.7-16.8-207.3h121.4q-2.4 82.4-19.4 206.4a1436 1436 0 0 1 196.7-79.8l38.1 118q-105.5 35.1-207.1 46.7 50.7 44.2 143 157.6l-99.7 71A2073 2073 0 0 1 654 786.8q-62 117.7-108.6 179.3l-98-71q96.3-119.1 138-157.5a3137 3137 0 0 1-203.8-46.7m-63-390.7h658.2v809.5H318.7z"/></svg>');
+            }
+            tr:has(+ .trail) td:not([rowspan]) {
+                border-bottom: none;
+            }
+            .trail td {
+                border-top: none;
+            }
+            .trail.last td {
+                height: 100%;
+            }
+            .error {
+                color: #850000;
+            }
+            .ord {
+                text-align: center;
+                width: 0.1%;
+                word-break: keep-all;
+            }
+            .toolbar {
+                margin: 0.4rem 0;
+                text-align: right;
+            }
+            th .toolbar {
+                height: 1.6rem;
+                margin: 0;
+                position: absolute;
+                right: 0.4rem;
+                top: 50%;
+                transform: translateY(-50%);
+            }
+            .visible {
+                display: block;
+            }
+            .warn {
+                color: #c26e00;
+            }
+            @media print {
+                note-content,
+                note,
+                tool {
+                    display: none;
+                }
+            }
+        </style>
+        <script>
+            document.addEventListener('click', onClick);
+            function onClick(e) {
+                let clicked;
+                if ((clicked = e.target.closest('.close'))) {
+                    return onNoteCloseClick(clicked);
+                } else if ((clicked = e.target.closest('note:has(+note-content)'))) {
+                    return onNoteClick(clicked);
+                } else if ((clicked = e.target.closest('tool[cmd="copy"],tool[cmd="copy-unique"]'))) {
+                    return onToolCopyClick(clicked);
+                }
+            }
+            function onNoteCloseClick(target) {
+                const noteContent = target.closest('note-content');
+                noteContent.classList.remove('visible');
+            }
+            function onNoteClick(target) {
+                const noteContent = target.nextElementSibling;
+                if (!noteContent.matches('.visible')) {
+                    document.querySelectorAll('note-content.visible').forEach((m) => m.classList.remove('visible'));
+                }
+                noteContent.classList.toggle('visible');
+            }
+            function onToolCopyClick(target) {
+                let clipboardData;
+                let clipboardContentToken;
+                if (target.closest('th')) {
+                    const th = target.closest('th');
+                    const columnIndex = th.classList[0].replace('col', '');
+                    const tableId = th.closest('table').id;
+                    let content = [];
+                    document.querySelectorAll(`#${tableId} td.col${columnIndex}`).forEach((td) => {
+                        if (td.textContent.trim().length > 0) {
+                            content.push(td.outerHTML);
+                        }
+                    });
+                    if (target.closest('[cmd]').getAttribute('cmd') === 'copy-unique') {
+                        content = Array.from(new Set(content));
+                    }
+                    clipboardData = createClipboardData(content);
+                    clipboardContentToken = 'Column';
+                } else {
+                    const toolbar = target.closest('.toolbar');
+                    const table = toolbar.nextElementSibling;
+                    clipboardData = createClipboardData(table.outerHTML);
+                    clipboardContentToken = 'Table';
+                }
+                if (!clipboardData) {
+                    return;
+                }
+                navigator.clipboard
+                    .write(clipboardData)
+                    .then(() => alert(clipboardContentToken + ' copied to the clipboard'))
+                    .catch((e) => alert('Failed to copy content to the clipboard: ' + e.message));
+            }
+            function createClipboardData(text) {
+                let effectiveText = Array.isArray(text)
+                    ? `<table>${text.map((td) => '<tr>' + td + '</tr>').join('')}</table>`
+                    : text;
+                const container = document.createElement('div');
+                container.innerHTML = effectiveText;
+                container.querySelectorAll('note,note-content,tool').forEach((e) => e.remove());
+                const tabulatedContent = Array.from(container.querySelectorAll('tr'))
+                    .map((tr) =>
+                        Array.from(tr.querySelectorAll('th,td'))
+                            .map((td) => td.textContent)
+                            .join('\t'),
+                    )
+                    .join('\n');
+                const textPlainBlob = new Blob([tabulatedContent], { type: 'text/plain' });
+                const textHtmlBlob = new Blob([container.innerHTML], { type: 'text/html' });
+                return [
+                    new ClipboardItem({
+                        'text/plain': textPlainBlob,
+                        'text/html': textHtmlBlob,
+                    }),
+                ];
+            }
+        </script>
+    </head>
+    <body>
+        <!--(splitmode) <iframe src="nav.html?parent={parent}"></iframe> -->
+        <!--body-->
+        <!--(splitmode) <iframe src="nav.html?parent={parent}"></iframe>-->
+    </body>
 </html>
