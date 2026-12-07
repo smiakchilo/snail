@@ -1,5 +1,8 @@
 import { isMainThread, MessageChannel, receiveMessageOnPort, Worker, workerData } from 'node:worker_threads';
 import type { MessagePort } from 'node:worker_threads';
+import * as log from './log/log.ts';
+import { forwardConsoleMessages } from './log/console-sink.ts';
+import type { ConsoleLevel } from './log/console-sink.ts';
 import type { Capabilities, Settings } from './types.ts';
 import { errorMessage } from './utils.ts';
 
@@ -9,6 +12,13 @@ const AUTH_TIMEOUT_MS = 30 * 60 * 1000;
 
 export type AuthResult =
     { capabilities: Capabilities; cookie: string | null; ssoSession: boolean } | { failure: string };
+
+/**
+ * A console message of the worker, printed by the main thread so that it does not land in the middle of its progress line
+ */
+interface WorkerLog {
+    log: { level: ConsoleLevel; args: string[] };
+}
 
 interface WorkerData {
     role: typeof ROLE;
@@ -45,12 +55,31 @@ export function startAuthentication(settings: Settings): {
         }
         return result;
     };
-    port1.on('message', (value: AuthResult) => finish(value));
+    // Prints the worker's console messages and returns its result, if the messages hold it
+    const receive = (message: AuthResult | WorkerLog): AuthResult | undefined => {
+        if ('log' in message) {
+            log[message.log.level](...message.log.args);
+            return undefined;
+        }
+        return message;
+    };
+    const drain = (): AuthResult | undefined => {
+        let reply: AuthResult | undefined;
+        for (let next = receiveMessageOnPort(port1); next; next = receiveMessageOnPort(port1)) {
+            reply = receive(next.message as AuthResult | WorkerLog) ?? reply;
+        }
+        return reply;
+    };
+    port1.on('message', (message: AuthResult | WorkerLog) => {
+        const value = receive(message);
+        if (value) {
+            finish(value);
+        }
+    });
     worker.on('error', (error) => finish({ failure: errorMessage(error) }));
     worker.on('exit', (code) => {
         if (!result) {
-            const reply = receiveMessageOnPort(port1)?.message as AuthResult | undefined;
-            finish(reply ?? { failure: `Authentication worker exited without a result (code ${code})` });
+            finish(drain() ?? { failure: `Authentication worker exited without a result (code ${code})` });
         }
     });
 
@@ -68,14 +97,14 @@ export function startAuthentication(settings: Settings): {
                 void worker.terminate();
                 return finish({ failure: 'Authentication worker did not finish in time' });
             }
-            const reply = receiveMessageOnPort(port1)?.message as AuthResult | undefined;
-            return finish(reply ?? { failure: 'Authentication worker returned no result' });
+            return finish(drain() ?? { failure: 'Authentication worker returned no result' });
         },
     };
 }
 
 if (!isMainThread && (workerData as Partial<WorkerData> | null)?.role === ROLE) {
     const { settings, signal, port } = workerData as WorkerData;
+    forwardConsoleMessages((level, args) => port.postMessage({ log: { level, args } } satisfies WorkerLog));
     Atomics.store(signal, 1, 1);
     Atomics.notify(signal, 1);
     void (async () => {

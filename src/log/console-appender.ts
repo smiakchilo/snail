@@ -1,3 +1,4 @@
+import { forwarded } from './console-sink.ts';
 import { progressBar } from './progressbar.ts';
 import { Spinner } from './spinner.ts';
 import { toCaption } from './text-utils.ts';
@@ -39,21 +40,33 @@ export class ConsoleAppender {
     private lastProgressAt = 0;
 
     debug(...args: unknown[]): void {
+        if (forwarded('debug', args)) {
+            return;
+        }
         this.reset();
         this.log(ANSI_COLORS.gray, ...args);
     }
 
     error(...args: unknown[]): void {
+        if (forwarded('error', args)) {
+            return;
+        }
         this.reset();
         this.log(ANSI_COLORS.red, ...args);
     }
 
     info(...args: unknown[]): void {
+        if (forwarded('info', args)) {
+            return;
+        }
         this.reset();
         this.log(ANSI_COLORS.black, ...args);
     }
 
     warn(...args: unknown[]): void {
+        if (forwarded('warn', args)) {
+            return;
+        }
         this.reset();
         this.log(ANSI_COLORS.yellow, ...args);
     }
