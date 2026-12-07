@@ -22,6 +22,9 @@ export const ENVIRONMENTS: Record<string, Partial<Settings>> = {
     // AEM as a Cloud Service: without `auth`, a browser window opens for single sign-on
     // "cloud.dev": {
     //     url: 'https://author-p00000-e000000.adobeaemcloud.com',
+    //     cacheResourceList: '1d',
+    //     cacheResourceContent: '7d',
+    //     crxBase: '/bin/browser.html', // use Composum Nodes for the HTML report's crx links
     // },
 };
 

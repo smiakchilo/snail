@@ -66,6 +66,10 @@ export interface Settings {
      */
     url: string;
     /**
+     * Prefix for HTML report repository links, relative to `url` or an absolute HTTP(S) URL
+     */
+    crxBase?: string;
+    /**
      * Repository root or roots to scan; use `cacheOnly` to read only the local content cache
      */
     path: string | string[];

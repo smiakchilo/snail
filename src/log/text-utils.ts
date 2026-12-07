@@ -174,7 +174,9 @@ function addServiceLinks(anchor: string, href: string): string {
     if (!thisIsAsset && !editHref.endsWith('.html')) {
         editHref += '.html';
     }
-    let crxHref = getUrl() + '/crx/de/index.jsp#' + href.replace(/:/g, '%3A');
+    const crxBase = user?.settings.crxBase ?? '/crx/de/index.jsp#';
+    const crxPrefix = /^https?:\/\//i.test(crxBase) ? crxBase : getUrl() + crxBase;
+    let crxHref = crxPrefix.replace(/\/+$/, '') + href.replace(/:/g, '%3A');
     if (!thisIsAsset) {
         crxHref = crxHref.replace(/\.\w{2,4}$/g, '');
     }

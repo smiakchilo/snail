@@ -51,6 +51,18 @@ export function validateSettings(settings: Settings): string[] {
     if (typeof settings.url !== 'string' || !settings.url.trim()) {
         problems.push('`url` (the server URL) is missing or not a string');
     }
+    const crxBase: unknown = settings.crxBase;
+    if (
+        crxBase !== undefined &&
+        (typeof crxBase !== 'string' ||
+            /[\s"<>]/.test(crxBase) ||
+            !(
+                (crxBase.startsWith('/') && !crxBase.startsWith('//')) ||
+                (/^https?:\/\//i.test(crxBase) && URL.canParse(crxBase))
+            ))
+    ) {
+        problems.push('`crxBase` must be a root-relative path or an absolute HTTP(S) URL');
+    }
     const paths = Array.isArray(settings.path) ? settings.path : [settings.path];
     const pathsValid = paths.length > 0 && paths.every((p) => typeof p === 'string' && p.trim() !== '');
     if (!pathsValid) {

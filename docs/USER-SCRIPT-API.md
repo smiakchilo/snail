@@ -37,6 +37,7 @@ export function after(settings: Settings) {}    // optional, once, after everyth
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `url` | string | — (required) | AEM base URL; trailing slashes are ignored |
+| `crxBase` | string | `/crx/de/index.jsp#` | Prefix for the repository path in HTML `crx` chips, relative to `url` (starting with `/`) or an absolute HTTP(S) URL. For Composum Nodes use `/bin/browser.html`; the path is appended directly, e.g. `/bin/browser.html/content/site`. A trailing `/` is ignored. This does not change content sourcing |
 | `path` | string \| string[] | — (required) | Content root(s). Cache keys still require trusted paths without `..` |
 | `excludePath` | string \| string[] | none | Exact repository paths or POSIX glob patterns for items to omit from processing |
 | `cacheOnly` | boolean | `false` | Read cached content below the configured root(s) without listing or downloading. The legacy `'cache:/content/x'` path prefix remains supported and equivalent for a single root. Script-initiated API network calls can still authenticate and make requests |

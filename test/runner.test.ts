@@ -51,7 +51,7 @@ test('invalid settings are listed together and stop the run with exit code 1, wh
     const app = resolve(import.meta.dirname, '..', 'src', 'app.ts');
     const script = ws.writeScript(
         'invalid-settings.mjs',
-        `export const settings = { url: '', path: [], maxParallel: 0, maxParallelDisk: 1.5 };`,
+        `export const settings = { url: '', path: [], maxParallel: 0, maxParallelDisk: 1.5, crxBase: 42 };`,
     );
     const absolute = fileURLToPath(script);
     // The same script by file URL, by absolute path and by a path relative to the current folder
@@ -62,7 +62,7 @@ test('invalid settings are listed together and stop the run with exit code 1, wh
     ] as const) {
         const result = spawnSync(process.execPath, [app, argument], { encoding: 'utf8', timeout: 30_000, cwd });
         assert.equal(result.status, 1, result.stdout + result.stderr);
-        for (const problem of ['`url`', '`path`', '`maxParallel` must', '`maxParallelDisk` must']) {
+        for (const problem of ['`url`', '`path`', '`maxParallel` must', '`maxParallelDisk` must', '`crxBase` must']) {
             assert.ok(result.stdout.includes(problem), `${problem} in:\n${result.stdout}`);
         }
     }
@@ -80,6 +80,16 @@ test('parallelism settings: explicit defaults of 16, maxParallel is the old name
     assert.equal(maxParallelDisk({ ...base, maxParallel: 5 }), 5);
     assert.equal(maxParallelDisk({ ...base, maxParallelNet: 7 }), 16);
     assert.equal(maxParallelDisk({ ...base, maxParallel: 5, maxParallelDisk: 3 }), 3);
+});
+
+test('repository browser prefix accepts supported URLs and rejects malformed settings', () => {
+    const base = { url: 'http://x', path: '/content' };
+    for (const crxBase of ['/bin/browser.html', '/crx/de/index.jsp#', 'https://tools.example/browser#']) {
+        assert.deepEqual(validateSettings({ ...base, crxBase }), []);
+    }
+    for (const crxBase of ['', 'bin/browser.html', '//other.example/browser', 'ftp://host/browser', 'bad value']) {
+        assert.match(validateSettings({ ...base, crxBase }).join('\n'), /`crxBase`/);
+    }
 });
 
 test('fatal app errors are reported and exit nonzero without network access', () => {

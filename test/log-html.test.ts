@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { load, normalizeHtml } from './helpers.ts';
+import { createWorkspace, load, normalizeHtml } from './helpers.ts';
 
 const log = await load<typeof import('../src/log/log.ts')>('log/log');
 
@@ -110,4 +111,42 @@ test('auto-linking keeps highlighted text inside an absolute URL', async () => {
     );
     assert.match(literalMarker, /\[mark]/);
     assert.doesNotMatch(literalMarker, /<mark>/);
+});
+
+test('CRX chip uses the configured repository browser prefix without changing other links', async () => {
+    const ws = createWorkspace();
+    const { readUserData } = await load<typeof import('../src/user.ts')>('user');
+    const { HtmlAppender } = await load<typeof import('../src/log/html-appender.ts')>('log/html-appender');
+    const { toHtmlString } = await load<typeof import('../src/log/text-utils.ts')>('log/text-utils');
+    assert.match(
+        toHtmlString('/content/site/page.html'),
+        /href="http:\/\/localhost:4502\/crx\/de\/index\.jsp#\/content\/site\/page"/,
+    );
+
+    await readUserData(
+        ws.writeScript(
+            'composum.mjs',
+            `export const settings = { url: 'https://author.example/', path: '/content', crxBase: '/bin/browser.html/' };`,
+        ),
+    );
+    const file = join(ws.dir, 'report.html');
+    const appender = new HtmlAppender(file);
+    appender.cell('Page', '/content/site/page');
+    appender.info('/content/site/page/jcr:content');
+    await appender.end();
+    const html = readFileSync(file, 'utf8');
+    assert.match(html, /href="https:\/\/author\.example\/bin\/browser\.html\/content\/site\/page"/);
+    assert.match(html, /href="https:\/\/author\.example\/bin\/browser\.html\/content\/site\/page\/jcr%3Acontent"/);
+    assert.match(html, /href="https:\/\/author\.example\/editor\.html\/content\/site\/page\.html"/);
+    assert.match(html, /href="https:\/\/author\.example\/content\/site\/page\.html\?wcmmode=disabled"/);
+    assert.match(toHtmlString('/content/site/page.html'), /browser\.html\/content\/site\/page"/);
+    assert.match(toHtmlString('/content/dam/site/image.png'), /browser\.html\/content\/dam\/site\/image\.png"/);
+
+    await readUserData(
+        ws.writeScript(
+            'remote-browser.mjs',
+            `export const settings = { url: 'https://author.example', path: '/content', crxBase: 'https://tools.example/browser#' };`,
+        ),
+    );
+    assert.match(toHtmlString('/content/site/page'), /href="https:\/\/tools\.example\/browser#\/content\/site\/page"/);
 });
