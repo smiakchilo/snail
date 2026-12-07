@@ -103,12 +103,12 @@ On a page/asset, `find*` start at `jcr:content`; on any other node they start at
 |---|---|
 | `get(key)` | Reads from the content object (`jcr:content` for page/asset); `key` is split on `.` or `/` and walks nested objects; returns raw JSON (`JcrValue \| undefined`, `null` when the path cannot be walked; arrays for multi-value). Dotted property names are unreachable. On a **property** node it returns `null` (it used to read fields of the `Node` object itself) |
 | `getValue(opts?)` | `{ escapeHtml, highlight: string\|RegExp, wrapIn: 'code' \| '<code class="x"></code>' }` — `escapeHtml` applies to **string** values only (object values are JSON-stringified unescaped). A string `highlight` is used as the source of a `gi` RegExp, so **all** occurrences are marked case-insensitively and regex metacharacters are *not* escaped. Highlight marks are preserved when the report auto-links an absolute URL. Returns `JcrValue` (a string for strings and objects) |
-| `getName()` | last path segment; for properties the part after `@` (multi-value elements are `name[i]`) |
+| `getName()` | last path segment; for properties the part after the last `@` (multi-value elements are `name[i]`) |
 | `getPath()`, `getPrimaryType()`, `getResourceType()` (`sling:resourceType`), `getTemplate()` (`cq:template`), `getTitle()` (`jcr:title`) | on page/asset they read from `jcr:content`; typed `string \| undefined` (a non-string JSON value is reported as `undefined`) |
 | `isActivated()` | `cq:lastReplicationAction === 'Activate'` (not a full "is published" check — domain models add more) |
 | `isRedirected()` | `true` if the content object has a non-empty `cq:redirectTarget`; override it for other redirect properties |
 | `isPublished()` | `true` for a page that `isActivated()` and is not `isRedirected()`; override it (calling `super.isPublished()`) to add project rules such as excluding test content |
-| `is(type)` | `'page'`, `'asset'`, `'node'|'resource'`, `'property'`, or an exact primary type such as `'nt:unstructured'` |
+| `is(type)` | `'page'`, `'asset'`, `'node'|'resource'`, `'property'` (a path with `@` and a non-object value; `@` inside an item or node name is fine), or an exact primary type such as `'nt:unstructured'` |
 | `getContentObject()` | the underlying JSON object (`JcrObject`); `null` for property nodes (it used to return the `Node` itself) |
 
 ### Navigation

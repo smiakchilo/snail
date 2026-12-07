@@ -320,11 +320,18 @@ export class Node {
         if (!this.host || depth < 1) {
             return null;
         }
-        const relativeSegments = this.getPath()
+        let relativePath = this.getPath()
             .substring(this.host.getPath().length)
-            .replace(/^\/+|\/+$/g, '')
-            .split(this.is('property') ? /[/@]/g : '/');
-        let relativePath = relativeSegments.slice(0, -1 * depth).join('/');
+            .replace(/^\/+|\/+$/g, '');
+        if (this.is('property')) {
+            // The last `@` separates the property name; an `@` inside a node name belongs to that name
+            const at = relativePath.lastIndexOf('@');
+            relativePath = relativePath.slice(0, at) + '/' + relativePath.slice(at + 1);
+        }
+        relativePath = relativePath
+            .split('/')
+            .slice(0, -1 * depth)
+            .join('/');
         if (relativePath.length === 0) {
             return null;
         }
@@ -420,7 +427,9 @@ export class Node {
      * element of a multi-value property)
      */
     getName(): string {
-        return (this.path.includes('@') ? this.path.split('@').pop() : this.path.split('/').pop()) as string;
+        return (
+            this.is('property') ? this.path.slice(this.path.lastIndexOf('@') + 1) : this.path.split('/').pop()
+        ) as string;
     }
 
     /**
@@ -588,7 +597,8 @@ export class Node {
      * below, and exactly for primary types
      *
      * @param type - One of `'page'` (`cq:Page`), `'asset'` (`dam:Asset`), `'node'` or `'resource'` (anything that is
-     * not a property), `'property'` (a path containing `@`), or a JCR primary type such as `'nt:unstructured'`
+     * not a property), `'property'` (a station whose path contains `@` and whose value is not an object), or a JCR
+     * primary type such as `'nt:unstructured'`
      * @returns `true` if the station matches; `false` otherwise, including when `type` is not a string
      */
     is(type: string): boolean {
@@ -605,7 +615,9 @@ export class Node {
             return !this.is('property');
         }
         if (type.toLowerCase() === 'property') {
-            return this.path.includes('@');
+            // A property is a scalar below a node, so an `@` in the name of an item or node (`logo@2x.png`) does not
+            // make that node a property
+            return this.path.includes('@') && !isObject(this.value);
         }
         return this.getPrimaryType() === type;
     }

@@ -215,14 +215,13 @@ must equal that caption form or an extra column appears. Simplest: use plain cap
    and children of the item root have no parent. Build report paths from nodes returned by `find*`
    (`samples/component-after-component.ts`).
 3. `getParent()` of a component directly under `jcr:content`, or of a property of `jcr:content`, is `null`.
-4. An item path containing `@` (`logo@2x.png`) makes `is('property')` true.
-5. `findReferences`/`findReferrers` only know items scanned in this run, find `/content/...` strings in any
+4. `findReferences`/`findReferrers` only know items scanned in this run, find `/content/...` strings in any
    property (cut at the first `.`), and resolve after the whole scan. Set `references: true` when you use them.
-6. Highlighting text inside an absolute URL keeps the URL auto-linked.
-7. `getResourceUrl(path)` treats absolute repository paths as absolute, including paths outside the scanned roots
+5. Highlighting text inside an absolute URL keeps the URL auto-linked.
+6. `getResourceUrl(path)` treats absolute repository paths as absolute, including paths outside the scanned roots
    (for example a DAM path); a relative path is appended to the first configured root.
-8. `fetchSync` blocks everything else while it waits; prefer `await fetch(...)` in an `async` handler.
-9. `maxParallel` must be set (the samples' `_setup.ts` sets 10); without it nothing is processed.
+7. `fetchSync` blocks everything else while it waits; prefer `await fetch(...)` in an `async` handler.
+8. `maxParallel` must be set (the samples' `_setup.ts` sets 10); without it nothing is processed.
 
 ## 9. Checking a script without a server
 

@@ -29,6 +29,63 @@ test('containsText does not depend on the state of a reused g-flag RegExp', () =
     assert.equal(page.findProperty((prop) => prop.containsText(pattern))?.getName(), 'text');
 });
 
+test('an @ in an item or node name does not turn it into a property', () => {
+    const logo = new Node('/content/dam/logo@2x.png', {
+        'jcr:primaryType': 'dam:Asset',
+        'jcr:content': {
+            'jcr:primaryType': 'dam:AssetContent',
+            metadata: { 'dc:title': 'Logo' },
+            renditions: { 'img@2x': { 'jcr:title': 'Retina', tags: ['a', 'b'] } },
+        },
+    });
+    assert.equal(logo.is('property'), false);
+    assert.equal(logo.is('asset'), true);
+    assert.equal(logo.getName(), 'logo@2x.png');
+    assert.deepEqual(
+        logo.getChildren().map((child) => child.getPath()),
+        ['/content/dam/logo@2x.png/metadata', '/content/dam/logo@2x.png/renditions'],
+    );
+    assert.deepEqual(
+        logo.findNodes(() => true).map((n) => n.getName()),
+        ['jcr:content', 'metadata', 'renditions', 'img@2x'],
+    );
+
+    const retina = logo.findNode((n) => n.getName() === 'img@2x');
+    assert.ok(retina);
+    assert.equal(retina.is('property'), false);
+    assert.equal(retina.getParent()?.getPath(), '/content/dam/logo@2x.png/renditions');
+
+    const title = retina.findProperty((p) => p.getName() === 'jcr:title');
+    assert.ok(title);
+    assert.equal(title.is('property'), true);
+    assert.equal(title.getParent()?.getName(), 'img@2x');
+    assert.equal(title.getAncestor(2)?.getName(), 'renditions');
+    const tags = retina.findProperties((p) => p.getName().startsWith('tags'));
+    assert.deepEqual(
+        tags.map((p) => p.getName()),
+        ['tags[0]', 'tags[1]'],
+    );
+
+    const seen: string[] = [];
+    logo.visit(
+        function node(n) {
+            seen.push('node:' + n.getName());
+        },
+        function property(p) {
+            seen.push('property:' + p.getName());
+        },
+    );
+    assert.ok(seen.includes('node:img@2x') && seen.includes('property:jcr:title'));
+    assert.ok(!seen.includes('property:2x.png') && !seen.includes('node:2x'));
+});
+
+test('a property node built by hand is still recognised by its @ path', () => {
+    assert.equal(new Node('/p@a', 'x').is('property'), true);
+    assert.equal(new Node('/p@a', 'x').getName(), 'a');
+    assert.equal(new Node('/p@a', 0).is('property'), true);
+    assert.equal(new Node('/p@a', null).is('property'), true);
+});
+
 test('getParent/getAncestor work for assets', () => {
     const deep = asset.findNode((n) => n.getName() === 'nested');
     assert.ok(deep);
