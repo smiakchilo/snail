@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as log from './log/log.ts';
 import { fetchWithPolicy, proxyAgent } from './net-transport.ts';
+import type { RequestPolicy } from './net-transport.ts';
 import { sso } from './sso.ts';
 import * as storage from './storage.ts';
 import type { Settings } from './types.ts';
@@ -12,6 +13,8 @@ import { errorMessage, isObject, isString, trimUrl } from './utils.ts';
 const AUTH_TIMEOUT_MS = 10000;
 const COOKIE_PREFIX = 'login-token=';
 const SIGN_IN_ATTEMPTS = 2;
+// Checking a session needs one quick answer: an unreachable server is reported after about 30 s, not minutes
+export const SESSION_CHECK_POLICY: RequestPolicy = { timeoutMs: 15000, retries: 1, baseDelayMs: 500 };
 
 export interface SessionState {
     cookie: string | null;
@@ -76,10 +79,11 @@ export class AuthSession {
         return false;
     }
 
-    async request(url: string, sessionCookie: string | null): Promise<Response | undefined> {
+    async request(url: string, sessionCookie: string | null, policy?: RequestPolicy): Promise<Response | undefined> {
         const outcome = await fetchWithPolicy(url, {
             cookie: sessionCookie,
             proxy: this.settings().proxy,
+            ...(policy ? { policy } : {}),
             onRetry: (delay, reason) => log.debug(`Retrying ${url} in ${delay} ms (${reason})`),
         });
         if (outcome.failure !== undefined) {
@@ -154,7 +158,11 @@ export class AuthSession {
     }
 
     private async probeSession(settings: Settings): Promise<'valid' | 'rejected' | 'unreachable'> {
-        const response = await this.request(`${trimUrl(settings.url)}/content.1.json`, this.state.cookie);
+        const response = await this.request(
+            `${trimUrl(settings.url)}/content.1.json`,
+            this.state.cookie,
+            SESSION_CHECK_POLICY,
+        );
         if (!response) {
             return 'unreachable';
         }
