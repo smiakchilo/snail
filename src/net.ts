@@ -62,6 +62,13 @@ function authenticationOperation(): ReturnType<typeof startAuthentication> {
     return authentication;
 }
 
+/**
+ * Whether a lazy sign-in has started and is not finished yet
+ */
+export function isAuthenticating(): boolean {
+    return authentication !== undefined && !authenticatedSession;
+}
+
 function acceptAuthentication(result: AuthResult): void {
     if ('failure' in result) {
         return onFatal(`Authentication failed: ${result.failure}`);

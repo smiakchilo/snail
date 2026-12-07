@@ -1,5 +1,6 @@
 import { contentCache } from '../cache/cache.ts';
 import * as log from '../log/log.ts';
+import * as net from '../net.ts';
 import { posix } from 'node:path';
 import { Node, visitForItem } from './node.ts';
 import referenceManager from './reference-manager.ts';
@@ -17,6 +18,9 @@ import type {
 } from '../types.ts';
 import { activeSettings, maxParallelDisk, maxParallelNet } from '../user.ts';
 import { errorMessage, getFunctionName, isFunction, isObject } from '../utils.ts';
+
+const HEARTBEAT_MS = 250;
+const HEARTBEAT_IDLE_MS = 400;
 
 export interface CacheOptions {
     enabled: boolean;
@@ -39,6 +43,8 @@ export class Processor {
     // Cap the downloads and the content-cache reads of all items in flight, independently of each other
     private readonly downloads: TaskQueue;
     private readonly cacheReads: TaskQueue;
+    // Items that are not cached and wait for their download, for the progress line while nothing else moves
+    private pendingDownloads = 0;
 
     constructor() {
         this.settings = activeSettings();
@@ -76,19 +82,37 @@ export class Processor {
             0,
         );
 
-        const onStart: OnStart = (path) => {
+        let lastTickAt = Date.now();
+        const showProgress = (current: number, what: string): void => {
             const progressOptions: ProgressOptions = {
-                current: index,
+                current,
                 time: timer.elapsed(),
-                rate: timer.rate(index),
+                rate: timer.rate(current),
             };
             if (total > 0) {
                 progressOptions.total = total;
-                progressOptions.overall = timer.overall(index, total);
+                progressOptions.overall = timer.overall(current, total);
             }
-            log.progress('Scanning', progressOptions, path);
+            log.progress('Scanning', progressOptions, what);
+        };
+        const onStart: OnStart = (path) => {
+            lastTickAt = Date.now();
+            showProgress(index, path);
             index++;
         };
+        // While nothing is reported (the rest of the items wait for the sign-in or for the server), the progress line
+        // says what is awaited and keeps counting the time
+        const heartbeat = setInterval(() => {
+            if (this.pendingDownloads > 0 && Date.now() - lastTickAt > HEARTBEAT_IDLE_MS) {
+                showProgress(
+                    Math.max(index - 1, 0),
+                    net.isAuthenticating()
+                        ? `signing in (${this.pendingDownloads} uncached)`
+                        : `downloading ${this.pendingDownloads} uncached item(-s)`,
+                );
+            }
+        }, HEARTBEAT_MS);
+        heartbeat.unref();
         const onLoaded: OnLoaded = (path, content) => {
             traversedCount++;
             const node = this.createItemNode(path, content);
@@ -110,14 +134,18 @@ export class Processor {
         };
 
         const listingEntries = Object.entries(listing);
-        for (const [root, list] of listingEntries) {
-            if (listingEntries.length > 1) {
-                log.debug(`\nProcessing ${root}`);
+        try {
+            for (const [root, list] of listingEntries) {
+                if (listingEntries.length > 1) {
+                    log.debug(`\nProcessing ${root}`);
+                }
+                await this.processItems({ root, list }, onStart, onLoaded, onError);
+                if (this.stopError) {
+                    break;
+                }
             }
-            await this.processItems({ root, list }, onStart, onLoaded, onError);
-            if (this.stopError) {
-                break;
-            }
+        } finally {
+            clearInterval(heartbeat);
         }
         if (this.stopError) {
             throw this.stopError;
@@ -162,19 +190,24 @@ export class Processor {
     async processItems(itemSet: ItemSet, onStart: OnStart, onLoaded: OnLoaded, onError: OnError): Promise<void> {
         const cacheOptions = this.contentCacheOptions();
 
-        // An item holds a slot while it is read, downloaded and visited; the two limits above cap each kind of work
+        // An item holds a slot only while it is read from the cache and visited. An item that is not cached leaves
+        // its slot at once and is downloaded from a queue of its own, so that downloads waiting for the first
+        // sign-in (or for the server) never hold back the items that are already cached
         const taskQueue = new TaskQueue(Math.max(maxParallelNet(this.settings), maxParallelDisk(this.settings)));
+        const downloadQueue = new TaskQueue(maxParallelNet(this.settings));
         for (const item of itemSet.list) {
             if (this.isExcluded(item)) {
                 continue;
             }
             taskQueue.submit(async () => {
-                await this.processItem(item, cacheOptions, onStart, onLoaded, onError);
+                await this.processItem(item, cacheOptions, onStart, onLoaded, onError, (task) =>
+                    downloadQueue.submit(task),
+                );
             });
         }
         await taskQueue.completed();
+        await downloadQueue.completed();
     }
-
     protected isExcluded(item: string): boolean {
         const configured = this.settings.excludePath;
         if (configured === undefined) {
@@ -187,51 +220,104 @@ export class Processor {
         );
     }
 
+    /**
+     * Reads, downloads if needed, and visits one item. With `defer`, an item that is not cached is not downloaded
+     * here: the download and everything after it is handed to `defer` as a task, and this call returns
+     */
     async processItem(
         item: string,
         cacheOptions: CacheOptions,
         onStart: OnStart,
         onLoaded: OnLoaded,
         onError: OnError,
+        defer?: (task: () => Promise<unknown>) => void,
     ): Promise<unknown> {
         if (this.stopError) {
             return;
         }
-        try {
-            return await this.processItemContent(item, cacheOptions, onStart, onLoaded, onError);
-        } catch (error) {
-            return onError(item, error);
-        }
+        // The progress of an item is reported once, when its own work starts
+        let started = false;
+        const start = (): void => {
+            if (!started) {
+                started = true;
+                onStart(item);
+            }
+        };
+        const guarded = async (work: () => Promise<unknown>): Promise<unknown> => {
+            try {
+                return await work();
+            } catch (error) {
+                start();
+                return onError(item, error);
+            }
+        };
+        return guarded(() =>
+            this.processItemContent(
+                item,
+                cacheOptions,
+                start,
+                onLoaded,
+                onError,
+                defer &&
+                    ((task) => {
+                        this.pendingDownloads++;
+                        defer(async () => {
+                            try {
+                                if (!this.stopError) {
+                                    await guarded(task);
+                                }
+                            } finally {
+                                this.pendingDownloads--;
+                            }
+                        });
+                    }),
+            ),
+        );
     }
 
     private async processItemContent(
         item: string,
         cacheOptions: CacheOptions,
-        onStart: OnStart,
+        start: () => void,
         onLoaded: OnLoaded,
         onError: OnError,
+        defer: ((task: () => Promise<unknown>) => void) | undefined,
     ): Promise<unknown> {
-        onStart(item);
-        let raw: unknown = await this.cacheReads.retrieve(() => this.readCached(item, cacheOptions));
+        const raw: unknown = await this.cacheReads.retrieve(() => this.readCached(item, cacheOptions));
         if (raw) {
+            start();
             if (isObject(raw) && raw['_error']) {
                 return onError(item, raw['_error']);
             }
-        } else {
+            return this.visitItem(item, raw, onLoaded, onError);
+        }
+        const downloadAndVisit = async (): Promise<unknown> => {
+            let downloaded: unknown;
             try {
-                raw = await this.downloads.retrieve(() => this.download(item));
+                downloaded = await this.downloads.retrieve(() => this.download(item));
             } catch (e) {
+                start();
                 onError(item, e);
                 return;
             }
-            if (isObject(raw) && raw['_error']) {
-                return onError(item, new Error(errorMessage(raw['_error'])));
+            start();
+            if (isObject(downloaded) && downloaded['_error']) {
+                return onError(item, new Error(errorMessage(downloaded['_error'])));
             }
-            if (!isValidJcrObject(raw)) {
+            if (!isValidJcrObject(downloaded)) {
                 return onError(item, new Error(`Error processing ${item}: Not a valid JCR object`));
             }
-            store(item, cacheOptions, raw);
+            store(item, cacheOptions, downloaded);
+            return this.visitItem(item, downloaded, onLoaded, onError);
+        };
+        if (defer) {
+            defer(downloadAndVisit);
+            return;
         }
+        return downloadAndVisit();
+    }
+
+    private async visitItem(item: string, raw: unknown, onLoaded: OnLoaded, onError: OnError): Promise<unknown> {
         // The cache holds the raw download, so a failing or changed preprocessor never poisons it. A throw reaches
         // `processItem`, which reports the item once
         const content =
@@ -245,7 +331,6 @@ export class Processor {
         }
         return onLoaded(item, content);
     }
-
     /**
      * Reads an item from the content cache. `null` (or another falsy value) means it is not cached
      */
