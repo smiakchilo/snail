@@ -179,7 +179,11 @@ for (const Processor of [WalkingProcessor, CrxWalkingProcessor]) {
             assert.deepEqual(result.loaded, [], failure.name);
             assert.deepEqual(snapshot(contentKey(item)), before, failure.name);
             assert.deepEqual(snapshot(scanningRoot + '/.updated'), stamp, failure.name);
-            assert.equal(existsSync(storage.getName(contentKey(root + '/missing'))), false, failure.name);
+            const remembered = existsSync(storage.getName(contentKey(root + '/missing')));
+            assert.equal(remembered, failure.name === '404', failure.name);
+            if (remembered) {
+                storage.remove(contentKey(root + '/missing'));
+            }
         }
         brokenConnection = false;
         timeout = false;

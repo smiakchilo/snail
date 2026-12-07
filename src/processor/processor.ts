@@ -25,6 +25,18 @@ const HEARTBEAT_IDLE_MS = 400;
 // I/O or messages. It pauses this often, so that a sign-in or downloads started meanwhile can make progress
 const YIELD_EVERY_MS = 4;
 
+/**
+ * The server answered `404` for an item: it does not exist there. Unlike other download failures this one is remembered
+ * in the content cache (as `{ _error, _status: 404 }`) for the content lifetime, so that the item is not requested again
+ * on every run
+ */
+export class ItemNotFoundError extends Error {
+    constructor(path: string) {
+        super(`Error fetching from ${path}: Response status 404`);
+        this.name = 'ItemNotFoundError';
+    }
+}
+
 export interface CacheOptions {
     enabled: boolean;
     maxAge?: Span | false;
@@ -301,6 +313,9 @@ export class Processor {
             try {
                 downloaded = await this.downloads.retrieve(() => this.download(item));
             } catch (e) {
+                if (e instanceof ItemNotFoundError) {
+                    await rememberMissing(item, cacheOptions, e.message);
+                }
                 start();
                 onError(item, e);
                 return;
@@ -425,11 +440,23 @@ async function readFromCache(path: string, cacheOptions: CacheOptions): Promise<
         return null;
     }
     const cached = await contentCache().readItem(path, cacheOptions.maxAge);
-    // Online runs retry legacy error/invalid entries; offline scans must never fall through to a download
+    // Online runs retry legacy error/invalid entries, except a remembered 404 that has not expired; offline scans must
+    // never fall through to a download
     if (cacheOptions.maxAge && (!isValidJcrObject(cached) || cached['_error'])) {
-        return null;
+        return isRememberedMissing(cached) ? cached : null;
     }
     return cached;
+}
+
+function isRememberedMissing(cached: unknown): boolean {
+    return isObject(cached) && cached['_status'] === 404 && typeof cached['_error'] === 'string';
+}
+
+// An expired copy of the item stays: a failed retrieval never replaces content (see readFromCache)
+async function rememberMissing(path: string, cacheOptions: CacheOptions, message: string): Promise<void> {
+    if (cacheOptions.enabled && !isValidJcrObject(await contentCache().readItem(path))) {
+        contentCache().writeItem(path, { _error: message, _status: 404 });
+    }
 }
 
 function store(path: string, cacheOptions: CacheOptions, content: unknown): void {

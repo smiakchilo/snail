@@ -1,5 +1,5 @@
 import * as net from '../net.ts';
-import { Processor } from './processor.ts';
+import { ItemNotFoundError, Processor } from './processor.ts';
 import { isObject, trimUrl } from '../utils.ts';
 
 export class CrxWalkingProcessor extends Processor {
@@ -8,6 +8,9 @@ export class CrxWalkingProcessor extends Processor {
         const response = await net.fetch(url);
         if (!response) {
             throw new Error(`Error fetching content from ${path}: No response`);
+        }
+        if (response.status === 404) {
+            throw new ItemNotFoundError(path);
         }
         if (!response.ok) {
             throw new Error(`Error fetching from ${path}: Response status ${response.status}`);

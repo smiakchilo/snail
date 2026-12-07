@@ -1,5 +1,5 @@
 import * as net from '../net.ts';
-import { Processor } from './processor.ts';
+import { ItemNotFoundError, Processor } from './processor.ts';
 import { isString, truncate } from '../utils.ts';
 
 export class WalkingProcessor extends Processor {
@@ -14,6 +14,9 @@ export class WalkingProcessor extends Processor {
             if (redirectOption) {
                 return this.download(redirectOption);
             }
+        }
+        if (response.status === 404) {
+            throw new ItemNotFoundError(path);
         }
         if (!response.ok) {
             throw new Error(`Error fetching from ${path}: Response status ${response.status}`);
