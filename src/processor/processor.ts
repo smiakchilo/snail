@@ -15,7 +15,7 @@ import type {
     Span,
     Visitor,
 } from '../types.ts';
-import { activeSettings } from '../user.ts';
+import { activeSettings, maxParallelDisk, maxParallelNet } from '../user.ts';
 import { errorMessage, getFunctionName, isFunction, isObject } from '../utils.ts';
 
 export interface CacheOptions {
@@ -37,9 +37,14 @@ export class Processor {
     readonly settings: Settings;
     // Set when the scan must stop early; items not yet started are skipped and `process` rejects with it
     private stopError: Error | undefined;
+    // Cap the downloads and the content-cache reads of all items in flight, independently of each other
+    private readonly downloads: TaskQueue;
+    private readonly cacheReads: TaskQueue;
 
     constructor() {
         this.settings = activeSettings();
+        this.downloads = new TaskQueue(maxParallelNet(this.settings));
+        this.cacheReads = new TaskQueue(maxParallelDisk(this.settings));
     }
 
     /**
@@ -159,7 +164,8 @@ export class Processor {
     async processItems(itemSet: ItemSet, onStart: OnStart, onLoaded: OnLoaded, onError: OnError): Promise<void> {
         const cacheOptions = this.contentCacheOptions();
 
-        const taskQueue = new TaskQueue(this.settings.maxParallel);
+        // An item holds a slot while it is read, downloaded and visited; the two limits above cap each kind of work
+        const taskQueue = new TaskQueue(Math.max(maxParallelNet(this.settings), maxParallelDisk(this.settings)));
         for (const item of itemSet.list) {
             if (this.isExcluded(item)) {
                 continue;
@@ -208,14 +214,14 @@ export class Processor {
         onError: OnError,
     ): Promise<unknown> {
         onStart(item);
-        let raw: unknown = await this.readCached(item, cacheOptions);
+        let raw: unknown = await this.cacheReads.retrieve(() => this.readCached(item, cacheOptions));
         if (raw) {
             if (isObject(raw) && raw['_error']) {
                 return onError(item, raw['_error']);
             }
         } else {
             try {
-                raw = await this.download(item);
+                raw = await this.downloads.retrieve(() => this.download(item));
             } catch (e) {
                 onError(item, e);
                 return;
@@ -283,7 +289,7 @@ export class Processor {
     private async checkInFromCache(paths: string[]): Promise<void> {
         const { root } = this.contentCacheOptions();
         const missing: string[] = [];
-        const taskQueue = new TaskQueue(this.settings.maxParallel || 1);
+        const taskQueue = new TaskQueue(maxParallelDisk(this.settings));
         for (const path of paths) {
             taskQueue.submit(async () => {
                 try {

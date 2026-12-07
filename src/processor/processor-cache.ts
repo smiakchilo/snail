@@ -4,6 +4,7 @@ import { Processor } from './processor.ts';
 import type { CacheOptions, ItemSet, OnError, OnLoaded, OnStart } from './processor.ts';
 import * as log from '../log/log.ts';
 import * as storage from '../storage.ts';
+import { maxParallelDisk } from '../user.ts';
 
 export class CacheProcessor extends Processor {
     private readonly prefetched = new Map<string, Promise<unknown>>();
@@ -26,7 +27,7 @@ export class CacheProcessor extends Processor {
             'Retrieving cached data...',
         );
         // Files are read ahead in parallel, while items still reach the script one at a time and in directory order
-        const readAhead = Math.max(1, this.settings.maxParallel || 1);
+        const readAhead = maxParallelDisk(this.settings);
         let prefetchedCount = 0;
         for (let i = 0; i < items.length && !this.isStopped(); i++) {
             for (; prefetchedCount < Math.min(i + 1 + readAhead, items.length); prefetchedCount++) {

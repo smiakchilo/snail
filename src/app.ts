@@ -15,7 +15,7 @@ import { WalkingProcessor } from './processor/processor-walk.ts';
 import { Processor } from './processor/processor.ts';
 import * as storage from './storage.ts';
 import type { Listing } from './types.ts';
-import { readUserData } from './user.ts';
+import { readUserData, validateSettings } from './user.ts';
 import { errorMessage, isString } from './utils.ts';
 
 class LazyLister extends Lister {
@@ -46,7 +46,22 @@ class LazyProcessor extends Processor {
     }
     const userData = await readUserData(script || cli.script);
     if (!userData) {
+        process.exitCode = 1;
         return;
+    }
+    const problems = validateSettings(userData.settings);
+    if (problems.length > 0) {
+        log.error(`The settings of the user script are invalid:\n- ${problems.join('\n- ')}`);
+        process.exitCode = 1;
+        return;
+    }
+    const poolSize = Number(process.env['UV_THREADPOOL_SIZE']) || 4;
+    const requestedDisk = userData.settings.maxParallelDisk;
+    if (requestedDisk !== undefined && requestedDisk > poolSize) {
+        log.warn(
+            `maxParallelDisk (${requestedDisk}) is larger than the I/O thread pool (${poolSize}); ` +
+                'reads do not get faster. Set the UV_THREADPOOL_SIZE environment variable to raise the pool',
+        );
     }
 
     if (userData.settings.format === 'csv') {

@@ -23,6 +23,48 @@ export function activeSettings(): Settings {
     return activeScript().settings;
 }
 
+export const DEFAULT_PARALLELISM = 16;
+
+/**
+ * The limit of concurrent network requests: `maxParallelNet`, else its older name `maxParallel`, else 16
+ */
+export function maxParallelNet(settings: Settings = activeSettings()): number {
+    return settings.maxParallelNet ?? settings.maxParallel ?? DEFAULT_PARALLELISM;
+}
+
+/**
+ * The limit of concurrent content-cache reads: `maxParallelDisk`, else the older single `maxParallel` (so a script
+ * that only sets that one keeps its behaviour), else 16
+ */
+export function maxParallelDisk(settings: Settings = activeSettings()): number {
+    return settings.maxParallelDisk ?? settings.maxParallel ?? DEFAULT_PARALLELISM;
+}
+
+/**
+ * Checks the settings every scan needs
+ *
+ * @param settings - The settings exported by a user script
+ * @returns One message per problem; empty when the settings are usable
+ */
+export function validateSettings(settings: Settings): string[] {
+    const problems: string[] = [];
+    if (typeof settings.url !== 'string' || !settings.url.trim()) {
+        problems.push('`url` (the server URL) is missing or not a string');
+    }
+    const paths = Array.isArray(settings.path) ? settings.path : [settings.path];
+    const pathsValid = paths.length > 0 && paths.every((p) => typeof p === 'string' && p.trim() !== '');
+    if (!pathsValid) {
+        problems.push('`path` (the scan path) must be a non-empty string or a non-empty array of strings');
+    }
+    for (const name of ['maxParallelNet', 'maxParallel', 'maxParallelDisk'] as const) {
+        const value: unknown = settings[name];
+        if (value !== undefined && !(typeof value === 'number' && Number.isInteger(value) && value > 0)) {
+            problems.push(`\`${name}\` must be a positive integer`);
+        }
+    }
+    return problems;
+}
+
 export type ScriptResolution = { found: true; path: string } | { found: false; reason: string };
 
 /**
@@ -48,10 +90,17 @@ export async function readUserData(script?: string): Promise<UserScript | undefi
     if (script) {
         let scriptUrl = script;
         if (!script.startsWith('file://')) {
-            const basePath = script.includes(currentDirectory()) ? script : path.join(scriptDir, script);
-            const resolution = resolveScript(basePath);
+            // A name is looked up under `script/` first; an absolute path, or a path relative to the current folder, also works
+            const bases = path.isAbsolute(script) ? [script] : [path.join(scriptDir, script), path.resolve(script)];
+            const resolutions = bases.map(resolveScript);
+            const resolution =
+                resolutions.find((r) => r.found) ?? resolutions.find((r) => !r.found && r.reason !== 'not found');
+            if (!resolution) {
+                log.error(`Script ${script} not found (looked in ${bases.map((b) => path.dirname(b)).join(' and ')})!`);
+                return;
+            }
             if (!resolution.found) {
-                log.error(`Script ${script} ${resolution.reason} in ${scriptDir}!`);
+                log.error(`Script ${script} ${resolution.reason}!`);
                 return;
             }
             scriptUrl = pathToFileURL(resolution.path).href;
@@ -80,7 +129,7 @@ export async function readUserData(script?: string): Promise<UserScript | undefi
     }
 
     const scriptUrl = pathToFileURL(path.join(scriptDir, scriptNames[0] as string)).href;
-    return validate(activate(await import(scriptUrl), scriptUrl));
+    return activate(await import(scriptUrl), scriptUrl);
 }
 
 function activate(module: unknown, source: string): UserScript | undefined {
@@ -90,19 +139,4 @@ function activate(module: unknown, source: string): UserScript | undefined {
     }
     active = module as unknown as UserScript;
     return active;
-}
-
-function validate(script: UserScript | undefined): UserScript | undefined {
-    if (!script) {
-        return;
-    }
-    if (!script.settings.url) {
-        log.error('User script is missing the server URL!');
-        return;
-    }
-    if (!script.settings.path) {
-        log.error('User script is missing the scan path!');
-        return;
-    }
-    return script;
 }

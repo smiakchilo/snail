@@ -3,6 +3,7 @@ import * as log from '../log/log.ts';
 import * as net from '../net.ts';
 import { TaskQueue } from '../task.ts';
 import { Timer } from '../time.ts';
+import { maxParallelNet } from '../user.ts';
 import { errorMessage, isObject } from '../utils.ts';
 
 interface TreeNode {
@@ -51,7 +52,7 @@ export class WalkingLister extends Lister {
         const timer = new Timer();
         const effectivePath = this.effectivePath(path);
         const strategy = isAssetRoot(effectivePath) ? ASSETS : PAGES;
-        const tree = await getTree(effectivePath, this.settings.maxParallel, timer, strategy);
+        const tree = await getTree(effectivePath, maxParallelNet(this.settings), timer, strategy);
         if (tree._error) {
             throw new Error(
                 `Error listing ${effectivePath}: the root could not be read (${tree._error}); list not cached`,

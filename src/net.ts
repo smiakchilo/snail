@@ -6,7 +6,7 @@ import { AuthSession, isRejected } from './net-sso.ts';
 import { fetchBlocking, requestPolicy } from './net-transport.ts';
 import { TaskQueue } from './task.ts';
 import type { Capabilities, SyncResponse } from './types.ts';
-import { activeSettings } from './user.ts';
+import { activeSettings, maxParallelNet } from './user.ts';
 import { errorMessage, trimUrl } from './utils.ts';
 
 export { requestPolicy };
@@ -44,12 +44,12 @@ export function enableLazyAuthentication(): void {
 function authenticationOperation(): ReturnType<typeof startAuthentication> {
     if (!authentication) {
         const settings = activeSettings();
-        const { url, path, auth, proxy, storagePath, maxParallel } = settings;
+        const { url, path, auth, proxy, storagePath } = settings;
         try {
             authentication = startAuthentication({
                 url,
                 path,
-                maxParallel,
+                maxParallel: maxParallelNet(settings),
                 ...(auth === undefined ? {} : { auth }),
                 ...(proxy === undefined ? {} : { proxy }),
                 ...(storagePath === undefined ? {} : { storagePath }),
@@ -105,7 +105,7 @@ export async function init(probe = true): Promise<Capabilities> {
 async function probeCapabilities(): Promise<Capabilities> {
     const settings = activeSettings();
     const capabilities: Capabilities = { authenticated: true };
-    const taskQueue = new TaskQueue(settings.maxParallel);
+    const taskQueue = new TaskQueue(maxParallelNet(settings));
     // Is querybuilder endpoint available?
     taskQueue.submit(async () => {
         const response = await fetch(`${trimUrl(settings.url)}/bin/querybuilder.json`);

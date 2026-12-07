@@ -86,9 +86,20 @@ export interface Settings {
      */
     proxy?: string;
     /**
-     * Maximum number of concurrent capability probes, tree-walk requests, and item-processing tasks; must be positive
+     * Maximum number of concurrent network requests (capability probes, tree-walk requests, item downloads); a
+     * positive integer, 16 when omitted. `maxParallel` is an older name for the same setting
      */
-    maxParallel: number;
+    maxParallelNet?: number;
+    /**
+     * Maximum number of concurrent reads of the local content cache, including the read-ahead of offline scans; a
+     * positive integer, 16 when omitted. The reads run on Node's I/O thread pool (16 threads unless the
+     * `UV_THREADPOOL_SIZE` environment variable says otherwise), so a larger value does not read faster
+     */
+    maxParallelDisk?: number;
+    /**
+     * Alias of `maxParallelNet`, which takes precedence when both are set
+     */
+    maxParallel?: number;
     /**
      * Content sourcing strategy; `walk` forces Sling JSON endpoints, while `crx` selects CRXDE when available
      */

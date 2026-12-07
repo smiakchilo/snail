@@ -52,7 +52,7 @@ repository. Write down nothing the user has not answered; do not guess URLs, pat
    - Cache lifetime: `cacheResourceList` (how long a list of pages is reused) and `cacheResourceContent` (how long
      downloaded content is reused). Default `'1d'`; shorter means fresher but slower runs and more server load,
      longer means the reverse. Values like `'30min'`, `'1d'`, `'7d'`.
-   - Load: `maxParallel` (parallel requests, default 10). Suggest 3-5 for a shared or production server.
+   - Load: `maxParallelNet` (parallel network requests, default 16; `maxParallel` is the old name). `maxParallelDisk` (cache reads, default 16) rarely needs a change.
    - Preferred report format as the default (`format: 'html'` for reading, `'csv'` for spreadsheets), optional.
 3. **Interview: the site** (feeds the site data and `ProjectNode`)
    - The content root(s) of the pages to scan, for `SITE_ROOT` (e.g. `/content/mysite/en`), and of the assets, for
@@ -130,7 +130,7 @@ export function after(settings: Settings) {}           // optional, once at the 
   should name its `env` explicitly: switching between local, DEV and the like is a one-word edit (the sample scripts
   use `env: 'local'`); without `env` the first environment of `_setup.ts` is used. Useful keys: `path`,
   `excludePath` (POSIX globs),
-  `format` (`'html'` | `'csv'`), `cacheOnly`, `references`, `maxParallel`, `model`, `preprocessor`,
+  `format` (`'html'` | `'csv'`), `cacheOnly`, `references`, `maxParallelNet` (or `maxParallel`), `maxParallelDisk`, `model`, `preprocessor`,
   `cacheResourceList` / `cacheResourceContent` (cache lifetime, e.g. `'1d'`).
 
 ## 5. Dispatch and traversal (the rules that surprise people)
@@ -221,7 +221,7 @@ must equal that caption form or an extra column appears. Simplest: use plain cap
 6. `getResourceUrl(path)` treats absolute repository paths as absolute, including paths outside the scanned roots
    (for example a DAM path); a relative path is appended to the first configured root.
 7. `fetchSync` blocks everything else while it waits; prefer `await fetch(...)` in an `async` handler.
-8. `maxParallel` must be set (the samples' `_setup.ts` sets 10); without it nothing is processed.
+8. `url` and `path` are required; without `maxParallelNet`/`maxParallel` and `maxParallelDisk` both limits are 16. Invalid settings stop the run with exit code 1.
 
 ## 9. Checking a script without a server
 
