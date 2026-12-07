@@ -1,5 +1,5 @@
+import { contentCache } from '../cache/cache.ts';
 import * as log from '../log/log.ts';
-import * as storage from '../storage.ts';
 import { Timer } from '../time.ts';
 import type { Listing, Settings } from '../types.ts';
 import { activeSettings } from '../user.ts';
@@ -25,18 +25,10 @@ export class Lister {
         const listing: Listing = {};
 
         for (const path of paths) {
-            const cacheKey =
-                storage.cacheRoot(this.settings.url) +
-                '/.lists/' +
-                path.replace(/^[\\/]/, '').replace(/[\\/]+/g, '-') +
-                '.json';
-
             if (this.settings.cacheResourceList) {
-                const cachedList = storage.instance().get(cacheKey, this.settings.cacheResourceList);
+                const cachedList = contentCache().readList(path, this.settings.cacheResourceList);
                 if (Array.isArray(cachedList) && cachedList.length && cachedList.every(isString)) {
-                    log.debug(
-                        `Using ${cachedList.length} item(-s) from cached list at ${storage.instance().getName(cacheKey)}`,
-                    );
+                    log.debug(`Using ${cachedList.length} item(-s) from the cached list of ${path}`);
                     listing[path] = cachedList;
                     continue;
                 }
@@ -47,7 +39,7 @@ export class Lister {
 
             const newList = await this.prepareList(path);
             if (this.settings.cacheResourceList && newList && newList.length) {
-                storage.instance().set(cacheKey, newList);
+                contentCache().writeList(path, newList);
             }
             listing[path] = newList;
         }

@@ -3,6 +3,7 @@ import { createRequire } from 'module';
 import open from 'open';
 import * as os from 'os';
 import * as path from 'path';
+import { contentCache, selectCacheDriver } from './cache/cache.ts';
 import { CrxLister } from './lister/lister-crx.ts';
 import { WalkingLister } from './lister/lister-walk.ts';
 import { Lister } from './lister/lister.ts';
@@ -13,7 +14,6 @@ import { CacheProcessor } from './processor/processor-cache.ts';
 import { CrxWalkingProcessor } from './processor/processor-crx.ts';
 import { WalkingProcessor } from './processor/processor-walk.ts';
 import { Processor } from './processor/processor.ts';
-import * as storage from './storage.ts';
 import type { Listing } from './types.ts';
 import { readUserData, validateSettings } from './user.ts';
 import { errorMessage, isString } from './utils.ts';
@@ -40,7 +40,9 @@ class LazyProcessor extends Processor {
 (async function app(script?: string): Promise<void> {
     const cli = parseArguments(process.argv.slice(2));
     if (cli.unknown.length > 0) {
-        log.error(`Unknown option(s): ${cli.unknown.join(', ')}. The only supported option is --no-open`);
+        log.error(
+            `Unknown option(s): ${cli.unknown.join(', ')}. Supported options: --no-open, --cache=db-gzip, --cache=db, --cache=file`,
+        );
         process.exitCode = 1;
         return;
     }
@@ -55,6 +57,7 @@ class LazyProcessor extends Processor {
         process.exitCode = 1;
         return;
     }
+    selectCacheDriver(cli.cache ?? 'db-gzip');
     const poolSize = Number(process.env['UV_THREADPOOL_SIZE']) || 4;
     const requestedDisk = userData.settings.maxParallelDisk;
     if (requestedDisk !== undefined && requestedDisk > poolSize) {
@@ -68,11 +71,12 @@ class LazyProcessor extends Processor {
         log.format('csv');
     }
 
+    const cache = contentCache();
     const pkg = createRequire(import.meta.url)('../package.json') as { description: string; version: string };
     log.debug(`<span style="background:green">${' '.repeat(4)}</span>`, `${pkg.description} v.${pkg.version}`);
     log.debug(
         '<span style="background:green;color:black;font-weight:bold"> @ï </span>',
-        'Content directory is ' + storage.instance().dir,
+        `Content cache: ${cache.driver}, ${cache.location}`,
     );
     log.debug(
         `<span style="background:green">${' '.repeat(4)}</span>`,
@@ -81,6 +85,10 @@ class LazyProcessor extends Processor {
 
     const scanPath = userData.settings.path;
     const offline = userData.settings.cacheOnly === true || (isString(scanPath) && scanPath.startsWith('cache:'));
+
+    if (!offline && (userData.settings.cacheResourceContent || userData.settings.cacheResourceList)) {
+        cache.open();
+    }
 
     net.enableLazyAuthentication();
     let contentProcessor: Processor = new LazyProcessor();

@@ -1,5 +1,4 @@
 import * as fs from 'fs';
-import { createHash } from 'node:crypto';
 import * as os from 'os';
 import * as path from 'path';
 import * as log from './log/log.ts';
@@ -229,7 +228,10 @@ function getTimestamp(fileName: string, rootDir: string): number | null {
     }
 }
 
-function parseContent(content: string): unknown {
+/**
+ * The parsed JSON of stored text, or the text itself if it is not JSON
+ */
+export function parseContent(content: string): unknown {
     if (!content.length) {
         return content;
     }
@@ -271,52 +273,14 @@ function escape(value: string): string {
     return (value || '_').replace(/[\\/]+/g, '/').replace(/[^A-Za-z0-9-_./~]+/g, '-');
 }
 
-/* -------------------------------
-   Cache keys of items and servers
-   ------------------------------- */
-
-const SAFE_SEGMENT = /^[A-Za-z0-9-_.]+$/;
+/* -------------------
+   Names of servers
+   ------------------- */
 
 /**
  * The name of a server in file names: its host, with the port after an underscore when there is one, so that
- * `localhost:4502` and `localhost:4503` do not share a cache folder or a saved session
+ * `localhost:4502` and `localhost:4503` do not share a cache or a saved session
  */
 export function serverName(serverUrl: string): string {
     return new URL(serverUrl).host.replace(':', '_');
-}
-
-/**
- * The folder of a server in the cache: `cache/<server name>`
- */
-export function cacheRoot(serverUrl: string): string {
-    return 'cache/' + serverName(serverUrl);
-}
-
-/**
- * The cache path of an item. A name segment made only of letters, digits and `-_.` is kept as it is. Any other
- * segment loses its unusual characters (`-`) and gets `~` and a short hash of the original, so that names that differ
- * only in those characters (`my file`, `my:file`, `my-file`; names without Latin letters) never share a folder. The
- * real path of such an item is kept in a `~path` file next to its `content.json`
- */
-export function itemKey(itemPath: string): string {
-    return itemPath
-        .split('/')
-        .map((segment) =>
-            !segment || SAFE_SEGMENT.test(segment)
-                ? segment
-                : `${segment.replace(/[^A-Za-z0-9-_.]+/g, '-')}~${createHash('sha1').update(segment).digest('hex').slice(0, 8)}`,
-        )
-        .join('/');
-}
-
-/**
- * Name of the file that holds the real path of an item whose cache folder name is not its path
- */
-export const ITEM_PATH_FILE = '~path';
-
-/**
- * The key of an item's content file under a server's cache folder
- */
-export function contentKey(root: string, itemPath: string): string {
-    return root + itemKey(itemPath) + '/content.json';
 }

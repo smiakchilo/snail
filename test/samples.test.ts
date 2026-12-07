@@ -222,6 +222,7 @@ export * from ${JSON.stringify(sample)};
         fileURLToPath(new URL('../src/app.ts', import.meta.url)),
         wrapper,
         '--no-open',
+        '--cache=file',
     ]);
     let output = '';
     child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));

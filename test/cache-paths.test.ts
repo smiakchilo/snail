@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createWorkspace, load } from './helpers.ts';
+import { createWorkspace, load, useFileCache } from './helpers.ts';
+
+await useFileCache();
 
 // Item paths of an offline scan come from the directory layout, not from text matching
 const ws = createWorkspace();

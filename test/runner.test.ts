@@ -101,7 +101,7 @@ export function before() { throw new Error('fatal fixture'); }
 `,
     );
     const app = resolve(import.meta.dirname, '..', 'src', 'app.ts');
-    const result = spawnSync(process.execPath, [app, script], { encoding: 'utf8', timeout: 30_000 });
+    const result = spawnSync(process.execPath, [app, script, '--cache=file'], { encoding: 'utf8', timeout: 30_000 });
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /Fatal error: fatal fixture/);
 });

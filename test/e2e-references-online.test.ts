@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createWorkspace, load } from './helpers.ts';
+import { createWorkspace, load, useFileCache } from './helpers.ts';
+
+await useFileCache();
 
 // An online scan switches the graph on at the first reference query: earlier items are re-read from the content
 // cache, and without the cache the scan stops

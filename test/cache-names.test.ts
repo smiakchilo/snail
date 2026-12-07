@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createWorkspace, load } from './helpers.ts';
+import { createWorkspace, load, useFileCache } from './helpers.ts';
+
+await useFileCache();
 
 // Cache folders: names that differ only in characters the folder name cannot spell must not share a folder, and an
 // offline scan must report the real path
@@ -16,7 +18,7 @@ await readUserData(
         `export const settings = ${JSON.stringify({ url: `http://${host}`, path: root, storagePath: ws.dir, maxParallel: 2, cacheResourceContent: '1d' })};`,
     ),
 );
-const storage = await load<typeof import('../src/storage.ts')>('storage');
+const storage = await load<typeof import('../src/cache/file-cache.ts')>('cache/file-cache');
 const { CacheProcessor } =
     await load<typeof import('../src/processor/processor-cache.ts')>('processor/processor-cache');
 const { WalkingProcessor } =

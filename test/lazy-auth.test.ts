@@ -138,6 +138,7 @@ ${options.visitor ?? 'export function page() {}'}
         fileURLToPath(new URL('../src/app.ts', import.meta.url)),
         script,
         '--no-open',
+        '--cache=file',
     ]);
     let output = '';
     child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));

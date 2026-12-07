@@ -65,7 +65,9 @@ export function page() {}
 `,
     );
     const app = fileURLToPath(new URL('../src/app.ts', import.meta.url));
-    const child = spawn(process.execPath, [app, scriptUrl, '--no-open'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [app, scriptUrl, '--no-open', '--cache=file'], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+    });
     let output = '';
     child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')));
     child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')));

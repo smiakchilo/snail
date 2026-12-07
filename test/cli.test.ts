@@ -19,6 +19,16 @@ test('parseArguments: the script is the first plain argument, --no-open turns th
     assert.deepEqual(parseArguments([]), { open: true, unknown: [] });
 });
 
+test('parseArguments: --cache selects the cache driver, any other value is an unknown option', () => {
+    assert.deepEqual(parseArguments(['--cache=file', 'x']), { script: 'x', open: true, cache: 'file', unknown: [] });
+    assert.deepEqual(parseArguments(['x', '--cache=db']), { script: 'x', open: true, cache: 'db', unknown: [] });
+    assert.deepEqual(parseArguments(['--cache=db-gzip']), { open: true, cache: 'db-gzip', unknown: [] });
+    assert.deepEqual(parseArguments(['--cache=sqlite', '--cache']), {
+        open: true,
+        unknown: ['--cache=sqlite', '--cache'],
+    });
+});
+
 test('parseArguments: unknown options are reported instead of being taken for the script', () => {
     assert.deepEqual(parseArguments(['--noopen', 'project/x', '--fast']), {
         script: 'project/x',
@@ -40,13 +50,18 @@ after(() => {
     server.close();
 });
 
-async function runOffline(direct: boolean): Promise<void> {
+async function runOffline(direct: boolean, driver: 'file' | 'db' | 'db-gzip' | 'default' = 'file'): Promise<void> {
     requests.length = 0;
     const ws = createWorkspace();
-    ws.putContent(cacheHost(baseUrl), 'content/test/home', {
-        'jcr:primaryType': 'cq:PageContent',
-        'jcr:title': 'Home',
-    });
+    const home = { 'jcr:primaryType': 'cq:PageContent', 'jcr:title': 'Home' };
+    if (driver === 'file') {
+        ws.putContent(cacheHost(baseUrl), 'content/test/home', home);
+    } else {
+        const { SqliteCache } = await load<typeof import('../src/cache/sqlite-cache.ts')>('cache/sqlite-cache');
+        const cache = new SqliteCache(ws.dir, baseUrl, driver !== 'db');
+        cache.writeItem('/content/test/home', home);
+        cache.close();
+    }
     const scriptUrl = ws.writeScript(
         'no-open.mjs',
         `
@@ -60,7 +75,8 @@ export function page(src) { log.cell('Page', src.getPath()); }
 `,
     );
     const appPath = fileURLToPath(new URL('../src/app.ts', import.meta.url));
-    const args = direct ? [fileURLToPath(scriptUrl), '--no-open'] : [appPath, scriptUrl, '--no-open'];
+    const options = ['--no-open', ...(driver === 'default' ? [] : [`--cache=${driver}`])];
+    const args = direct ? [fileURLToPath(scriptUrl), ...options] : [appPath, scriptUrl, ...options];
     const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';
     child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')));
@@ -83,6 +99,28 @@ export function page(src) { log.cell('Page', src.getPath()); }
 test('--no-open prints the report path and exits 0; a cache: run makes no request', () => runOffline(false));
 
 test('a script started directly (autorun) passes --no-open on to the runner', () => runOffline(true));
+
+test('T-CACHE-CLI: --cache=db and --cache=db-gzip read their databases, and a run without the option reads the db-gzip one', async () => {
+    await runOffline(false, 'db');
+    await runOffline(false, 'db-gzip');
+    await runOffline(false, 'default');
+});
+
+test('T-CACHE-CLI: --cache reaches the runner from a script started directly (autorun)', () => runOffline(true, 'db'));
+
+test('T-CACHE-CLI: a --cache value other than file or db stops the run with exit code 1', async () => {
+    const appPath = fileURLToPath(new URL('../src/app.ts', import.meta.url));
+    const child = spawn(process.execPath, [appPath, 'whatever', '--cache=sqlite', '--no-open'], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+    child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')));
+    child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')));
+    const code = await new Promise<number | null>((resolve) => child.on('exit', resolve));
+    assert.equal(code, 1, output);
+    assert.match(output, /Unknown option\(s\): --cache=sqlite/);
+    assert.match(output, /--cache=db-gzip, --cache=db, --cache=file/);
+});
 
 test('isExecuted recognises the entry script however its path is spelled', () => {
     const ws = createWorkspace();

@@ -1,8 +1,8 @@
+import { contentCache } from '../cache/cache.ts';
 import * as log from '../log/log.ts';
 import { posix } from 'node:path';
 import { Node, visitForItem } from './node.ts';
 import referenceManager from './reference-manager.ts';
-import * as storage from '../storage.ts';
 import { TaskQueue } from '../task.ts';
 import { Timer } from '../time.ts';
 import type {
@@ -20,7 +20,6 @@ import { errorMessage, getFunctionName, isFunction, isObject } from '../utils.ts
 
 export interface CacheOptions {
     enabled: boolean;
-    root: string;
     maxAge?: Span | false;
 }
 
@@ -149,7 +148,6 @@ export class Processor {
     protected contentCacheOptions(): CacheOptions {
         return {
             enabled: !!this.settings.cacheResourceContent,
-            root: storage.cacheRoot(this.settings.url),
             maxAge: this.settings.cacheResourceContent,
         };
     }
@@ -287,13 +285,12 @@ export class Processor {
 
     // Adds the items loaded before the graph was switched on, reading them again from the content cache
     private async checkInFromCache(paths: string[]): Promise<void> {
-        const { root } = this.contentCacheOptions();
         const missing: string[] = [];
         const taskQueue = new TaskQueue(maxParallelDisk(this.settings));
         for (const path of paths) {
             taskQueue.submit(async () => {
                 try {
-                    const raw = await storage.instance().getAsync(storage.contentKey(root, path));
+                    const raw = await contentCache().readItem(path);
                     const content =
                         isValidJcrObject(raw) && !raw['_error'] && this.settings.preprocessor
                             ? await this.settings.preprocessor(path, raw)
@@ -330,8 +327,7 @@ async function readFromCache(path: string, cacheOptions: CacheOptions): Promise<
     if (!cacheOptions.enabled) {
         return null;
     }
-    const cacheKey = storage.contentKey(cacheOptions.root, path);
-    const cached = await storage.instance().getAsync(cacheKey, cacheOptions.maxAge);
+    const cached = await contentCache().readItem(path, cacheOptions.maxAge);
     // Online runs retry legacy error/invalid entries; offline scans must never fall through to a download
     if (cacheOptions.maxAge && (!isValidJcrObject(cached) || cached['_error'])) {
         return null;
@@ -343,13 +339,7 @@ function store(path: string, cacheOptions: CacheOptions, content: unknown): void
     if (!cacheOptions.enabled) {
         return;
     }
-    const cacheKey = storage.contentKey(cacheOptions.root, path);
-    storage.instance().set(cacheKey, content || '{}');
-    // An item whose folder name is not its path keeps its real path next to the content, for offline scans
-    const itemFolder = cacheOptions.root + storage.itemKey(path);
-    if (itemFolder !== cacheOptions.root + path) {
-        storage.instance().set(itemFolder + '/' + storage.ITEM_PATH_FILE, path);
-    }
+    contentCache().writeItem(path, content);
 }
 
 /* ------------------

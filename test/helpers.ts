@@ -27,6 +27,14 @@ export function load<T>(module: string): Promise<T> {
     return import(srcUrl(module)) as Promise<T>;
 }
 
+/**
+ * Pins the file cache driver, for tests that seed or inspect content.json files; call it before the first cache access
+ */
+export async function useFileCache(): Promise<void> {
+    const { selectCacheDriver } = await load<typeof import('../src/cache/cache.ts')>('cache/cache');
+    selectCacheDriver('file');
+}
+
 export interface Workspace {
     dir: string;
     /**
@@ -76,15 +84,39 @@ export function cacheHost(url: string): string {
  * Seeds the offline content cache used by the `test/fixtures/scan-*` scripts
  */
 export function seedFixtureCache(ws: Workspace): void {
-    ws.putContent(FIXTURE_HOST, 'content/test/home', {
-        'jcr:primaryType': 'cq:PageContent',
-        root: { 'sling:resourceType': 'x/teaser', link: '/content/test/about' },
-    });
-    ws.putContent(FIXTURE_HOST, 'content/test/about', {
-        'jcr:primaryType': 'cq:PageContent',
-        root: { 'sling:resourceType': 'x/teaser' },
-    });
+    for (const [path, json] of FIXTURE_ITEMS) {
+        ws.putContent(FIXTURE_HOST, path.slice(1), json);
+    }
 }
+
+/**
+ * The same items as seedFixtureCache, stored in the db driver's database
+ */
+export async function seedFixtureDb(ws: Workspace, driver: 'db' | 'db-gzip' = 'db-gzip'): Promise<void> {
+    const { SqliteCache } = await load<typeof import('../src/cache/sqlite-cache.ts')>('cache/sqlite-cache');
+    const cache = new SqliteCache(ws.dir, 'http://' + FIXTURE_HOST, driver === 'db-gzip');
+    for (const [path, json] of FIXTURE_ITEMS) {
+        cache.writeItem(path, json);
+    }
+    cache.close();
+}
+
+const FIXTURE_ITEMS: Array<[string, unknown]> = [
+    [
+        '/content/test/home',
+        {
+            'jcr:primaryType': 'cq:PageContent',
+            root: { 'sling:resourceType': 'x/teaser', link: '/content/test/about' },
+        },
+    ],
+    [
+        '/content/test/about',
+        {
+            'jcr:primaryType': 'cq:PageContent',
+            root: { 'sling:resourceType': 'x/teaser' },
+        },
+    ],
+];
 
 /**
  * What the `scan-*` scripts report for the seeded cache, whatever the script language
@@ -98,11 +130,12 @@ export const FIXTURE_REPORT = [
 /**
  * Runs a user script through the runner pipeline against the offline cache and returns the sorted CSV lines
  */
-export async function runCacheScan(scriptUrl: string): Promise<string[]> {
+export async function runCacheScan(scriptUrl: string, driver: 'file' | 'db' | 'db-gzip' = 'file'): Promise<string[]> {
     const log = await load<typeof import('../src/log/log.ts')>('log/log');
     const { readUserData } = await load<typeof import('../src/user.ts')>('user');
     const { CacheProcessor } =
         await load<typeof import('../src/processor/processor-cache.ts')>('processor/processor-cache');
+    (await load<typeof import('../src/cache/cache.ts')>('cache/cache')).selectCacheDriver(driver);
     const user = await readUserData(scriptUrl);
     if (!user) {
         throw new Error(`Script was not loaded: ${scriptUrl}`);

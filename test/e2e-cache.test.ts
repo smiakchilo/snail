@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { createWorkspace, load, srcUrl } from './helpers.ts';
+import { createWorkspace, load, srcUrl, useFileCache } from './helpers.ts';
+
+await useFileCache();
 
 // Offline end-to-end: CacheProcessor -> traversal -> user script -> CSV report. No network, no browser.
 const ws = createWorkspace();

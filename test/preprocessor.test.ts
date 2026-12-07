@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createWorkspace, load } from './helpers.ts';
+import { createWorkspace, load, useFileCache } from './helpers.ts';
+
+await useFileCache();
 
 // The cache stores the raw download; the preprocessor runs on every read, with identical error handling
 const ws = createWorkspace();

@@ -3,7 +3,9 @@ import { existsSync, readFileSync, statSync, utimesSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, test } from 'node:test';
-import { cacheHost, createWorkspace, load } from './helpers.ts';
+import { cacheHost, createWorkspace, load, useFileCache } from './helpers.ts';
+
+await useFileCache();
 
 const ws = createWorkspace();
 const root = '/content/test';

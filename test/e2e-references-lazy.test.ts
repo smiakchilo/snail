@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createWorkspace, runCacheScan, srcUrl } from './helpers.ts';
+import { createWorkspace, runCacheScan, srcUrl, useFileCache } from './helpers.ts';
+
+await useFileCache();
 
 // The graph is switched on by the first reference query, however the script reaches it; the items loaded before that
 // query are re-read from the cache

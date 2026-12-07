@@ -3,7 +3,9 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, test } from 'node:test';
 import type { Span } from '../src/types.ts';
-import { cacheHost, createWorkspace, load } from './helpers.ts';
+import { cacheHost, createWorkspace, load, useFileCache } from './helpers.ts';
+
+await useFileCache();
 
 const requests: string[] = [];
 const server = createServer((req, res) => {

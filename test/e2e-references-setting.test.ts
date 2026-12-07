@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { createWorkspace, load, srcUrl } from './helpers.ts';
+import { createWorkspace, load, srcUrl, useFileCache } from './helpers.ts';
+
+await useFileCache();
 
 // `references: true` switches the graph on from the first item, so no item has to be re-read
 const ws = createWorkspace();

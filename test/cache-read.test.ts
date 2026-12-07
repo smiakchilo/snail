@@ -3,7 +3,9 @@ import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { createWorkspace, load } from './helpers.ts';
+import { createWorkspace, load, useFileCache } from './helpers.ts';
+
+await useFileCache();
 
 const ws = createWorkspace();
 const host = 'fixture.local';

@@ -90,6 +90,12 @@ npm run typecheck                             # type-checks every .ts script
 - `npm run snail -- <project>/<name>` resolves `script/<project>/<name>.ts`, then `.js`, `.mts`, `.mjs`. If both
   `.ts` and `.js` exist the runner refuses to guess. `node script/<project>/<name>.ts` works too (the `autorun` line).
 - `--no-open` prints the report path instead of opening the browser. Unknown options exit with code 1.
+- `--cache=db-gzip` (the default), `--cache=db` or `--cache=file` chooses where the content and list caches live: db-gzip
+  keeps everything of a host in one SQLite file with gzip-compressed item content, `<storagePath>/cache/<host>.gz.sqlite`;
+  db is the same with plain content, `<host>.sqlite`; file keeps one small file per item under
+  `<storagePath>/cache/<host>/`. The three caches are separate: a run with one driver does not see what another
+  stored. `cacheOnly: true` / `cache:` scans read the cache of the chosen driver, and with db and db-gzip they report items in a
+  different order than with files (each item before its children, siblings by character code).
 - File names: kebab-case and descriptive. A leading `_` marks helpers (`_setup.ts`); they are not run as scripts.
 
 ## 4. Script anatomy
