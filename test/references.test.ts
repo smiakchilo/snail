@@ -121,6 +121,87 @@ test('obtainedVia names the page holding each link, and repeated deep queries gi
     ]);
 });
 
+test('link extraction keeps dots in names, strips page suffixes only, and ignores trailing punctuation', async () => {
+    rm.default().begin(true);
+    const home = page('/content/o/home', {
+        links: [
+            '/content/dam/o/b.pdf',
+            '/content/o/about.html?x=1',
+            '/content/o/en.model.json',
+            '/content/o/about.2.json',
+            '/content/o/v1.5',
+            'see /content/dam/o/c.png.',
+            '/content/dam/o/data.json',
+            '/content/dam/o/d.html',
+        ].join(' '),
+    });
+    const asset = (path: string) =>
+        new Node(path, {
+            'jcr:primaryType': 'dam:Asset',
+            'jcr:content': { 'jcr:primaryType': 'dam:AssetContent' },
+        });
+    const known = [
+        ...['/content/o/about', '/content/o/en', '/content/o/v1.5', '/content/dam/o/d'].map((p) => page(p, {})),
+        ...['/content/dam/o/b.pdf', '/content/dam/o/c.png', '/content/dam/o/data.json'].map(asset),
+    ];
+    [home, ...known].forEach((p) => rm.default().checkIn(p));
+    const found = home.findReferences({ maxDepth: 0 });
+    rm.default().finalize();
+    assert.deepEqual(
+        (await found).map((r) => r.getPath()),
+        [
+            '/content/dam/o/b.pdf',
+            '/content/o/about',
+            '/content/o/en',
+            '/content/o/v1.5',
+            '/content/dam/o/c.png',
+            '/content/dam/o/data.json',
+            '/content/dam/o/d',
+        ],
+    );
+});
+
+test('references and referrers come nearest first, in document order within a level', async () => {
+    rm.default().begin(true);
+    const a = page('/content/o/a', { links: '/content/o/b /content/o/e' });
+    const b = page('/content/o/b', { links: '/content/o/d' });
+    const d = page('/content/o/d', { links: '/content/o/f' });
+    const e = page('/content/o/e', {});
+    const f = page('/content/o/f', {});
+    [a, b, d, e, f].forEach((p) => rm.default().checkIn(p));
+    const references = a.findReferences();
+    const first = a.findReference();
+    const referrers = f.findReferrers();
+    rm.default().finalize();
+    assert.deepEqual(
+        (await references).map((r) => r.getPath()),
+        ['/content/o/b', '/content/o/e', '/content/o/d', '/content/o/f'],
+    );
+    assert.equal((await first)?.getPath(), '/content/o/b');
+    assert.deepEqual(
+        (await referrers).map((r) => r.getPath()),
+        ['/content/o/d', '/content/o/b', '/content/o/a'],
+    );
+});
+
+test('findReference and findReferrer accept options after the filter', async () => {
+    rm.default().begin(true);
+    const p = page('/content/o/p', { links: '/content/o/q' });
+    const q = page('/content/o/q', { links: '/content/o/r' });
+    const r = page('/content/o/r', {});
+    [p, q, r].forEach((n) => rm.default().checkIn(n));
+    const isR = (n: InstanceType<typeof Node>) => n.getPath() === '/content/o/r';
+    const unlimited = p.findReference(isR);
+    const limited = p.findReference(isR, { maxDepth: 1 });
+    const referrerUnlimited = r.findReferrer((n) => n.getPath() === '/content/o/p');
+    const referrerLimited = r.findReferrer((n) => n.getPath() === '/content/o/p', { maxDepth: 1 });
+    rm.default().finalize();
+    assert.equal((await unlimited)?.getPath(), '/content/o/r');
+    assert.equal(await limited, undefined);
+    assert.equal((await referrerUnlimited)?.getPath(), '/content/o/p');
+    assert.equal(await referrerLimited, undefined);
+});
+
 test('filter and obtainedVia', async () => {
     const [found] = await filtered;
     assert.ok(found);

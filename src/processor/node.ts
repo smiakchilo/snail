@@ -214,14 +214,18 @@ export class Node {
      * `settings.references` the first reference query of an online scan needs the content cache
      * (`cacheResourceContent`); otherwise the promise is rejected and the scan stops
      *
-     * @param filter - An optional predicate called with each candidate (a model instance); only candidates for
-     * which it is truthy count. Without a filter the search follows links up to the default depth of 3 hops;
+     * @param filterOrOptions - An optional predicate called with each candidate (a model instance), or a
+     * `ReferenceOptions` object. Without a filter the search follows links up to the default depth of 3 hops;
      * with a filter the depth is unlimited
-     * @returns The first match, or `undefined` when there is none. The node carries `obtainedVia`, the chain of
+     * @param options - A `ReferenceOptions` object, used when the first argument is a predicate; it is not modified
+     * @returns The nearest match, or `undefined` when there is none. The node carries `obtainedVia`, the chain of
      * properties through which it was reached
      */
-    findReference(filter?: NodeFilter): Promise<Node | undefined> {
-        return this.listReferences(filter).then((refs) => firstOf(refs));
+    findReference(
+        filterOrOptions?: NodeFilter | ReferenceOptions,
+        options?: ReferenceOptions,
+    ): Promise<Node | undefined> {
+        return this.listReferences(filterOrOptions, options).then((refs) => firstOf(refs));
     }
 
     /**
@@ -253,14 +257,18 @@ export class Node {
      * `settings.references` the first reference query of an online scan needs the content cache
      * (`cacheResourceContent`); otherwise the promise is rejected and the scan stops
      *
-     * @param filter - An optional predicate called with each candidate (a model instance); only candidates for
-     * which it is truthy count. Without a filter the search follows links up to the default depth of 3 hops;
+     * @param filterOrOptions - An optional predicate called with each candidate (a model instance), or a
+     * `ReferenceOptions` object. Without a filter the search follows links up to the default depth of 3 hops;
      * with a filter the depth is unlimited
-     * @returns The first referrer, or `undefined` when there is none. The node carries `obtainedVia`, the chain of
+     * @param options - A `ReferenceOptions` object, used when the first argument is a predicate; it is not modified
+     * @returns The nearest referrer, or `undefined` when there is none. The node carries `obtainedVia`, the chain of
      * properties through which it links to this item
      */
-    findReferrer(filter?: NodeFilter): Promise<Node | undefined> {
-        return this.listReferrers(filter).then((refs) => firstOf(refs));
+    findReferrer(
+        filterOrOptions?: NodeFilter | ReferenceOptions,
+        options?: ReferenceOptions,
+    ): Promise<Node | undefined> {
+        return this.listReferrers(filterOrOptions, options).then((refs) => firstOf(refs));
     }
 
     /**

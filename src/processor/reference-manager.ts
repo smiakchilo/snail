@@ -159,8 +159,9 @@ class ReferencedNode {
         const refQueue = Object.entries(this[collectionName]).map(([path, via]) => new Reference(path, via));
         const usedPaths = new Set([this.path]);
         let yieldedCount = 0;
-        while (refQueue.length > 0) {
-            const ref = refQueue.pop() as Reference;
+        // First in, first out: the nearest items come first, and links keep their document order within a level
+        for (let head = 0; head < refQueue.length; head++) {
+            const ref = refQueue[head] as Reference;
             if (usedPaths.has(ref.path)) {
                 continue;
             }
@@ -231,14 +232,22 @@ export class ViaEntry {
 function extractReferences(node: Node): Array<[string, ViaEntry]> {
     const refs: Array<[string, ViaEntry]> = [];
     node.visit(function property(prop: Node) {
-        const regexp = /(?<!\w)\/content(?:\/(?:\w+:)?[-\w%]+)*/gi;
-        let matches = regexp.exec(String(prop.getValue()));
+        const regexp = /(?<!\w)\/content(?:\/(?:\w+:)?[-\w%]+(?:\.[-\w%]+)*)*/gi;
+        const text = String(prop.getValue());
+        let matches = regexp.exec(text);
         while (matches !== null) {
-            refs.push([matches[0], new ViaEntry(node.path, prop.path.substring(node.path.length + 1))]);
-            matches = regexp.exec(String(prop.getValue()));
+            refs.push([toItemPath(matches[0]), new ViaEntry(node.path, prop.path.substring(node.path.length + 1))]);
+            matches = regexp.exec(text);
         }
     });
     return refs;
+}
+
+// Dots belong to names (`logo.png`, `v1.5`), but a link to a page usually ends in `.html` or `.<selectors>.json`, which
+// is not part of the page's path. In the DAM only `.html` is stripped, because a `.json` there is an asset
+function toItemPath(link: string): string {
+    const suffix = link.startsWith('/content/dam/') ? /\.html?$/i : /\.(?:[-\w]+\.)*(?:html?|json|xml)$/i;
+    return link.replace(suffix, '');
 }
 
 // The stored ViaEntry objects are shared by every chain, so they are only collected here, never modified

@@ -216,7 +216,7 @@ must equal that caption form or an extra column appears. Simplest: use plain cap
    (`samples/component-after-component.ts`).
 3. `getParent()` of a component directly under `jcr:content`, or of a property of `jcr:content`, is `null`.
 4. `findReferences`/`findReferrers` only know items scanned in this run, find `/content/...` strings in any
-   property (cut at the first `.`), and resolve after the whole scan. Set `references: true` when you use them.
+   property (a link ends at a space or a non-ASCII letter), and resolve after the whole scan. Set `references: true` when you use them.
 5. Highlighting text inside an absolute URL keeps the URL auto-linked.
 6. `getResourceUrl(path)` treats absolute repository paths as absolute, including paths outside the scanned roots
    (for example a DAM path); a relative path is appended to the first configured root.
