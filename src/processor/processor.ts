@@ -21,6 +21,9 @@ import { errorMessage, getFunctionName, isFunction, isObject } from '../utils.ts
 
 const HEARTBEAT_MS = 250;
 const HEARTBEAT_IDLE_MS = 400;
+// A scan of cached items can run for seconds on promise callbacks alone, which never let the event loop poll for
+// I/O or messages. It pauses this often, so that a sign-in or downloads started meanwhile can make progress
+const YIELD_EVERY_MS = 4;
 
 export interface CacheOptions {
     enabled: boolean;
@@ -45,6 +48,7 @@ export class Processor {
     private readonly cacheReads: TaskQueue;
     // Items that are not cached and wait for their download, for the progress line while nothing else moves
     private pendingDownloads = 0;
+    private lastYieldAt = Date.now();
 
     constructor() {
         this.settings = activeSettings();
@@ -284,6 +288,7 @@ export class Processor {
         defer: ((task: () => Promise<unknown>) => void) | undefined,
     ): Promise<unknown> {
         const raw: unknown = await this.cacheReads.retrieve(() => this.readCached(item, cacheOptions));
+        await this.yieldToEventLoop();
         if (raw) {
             start();
             if (isObject(raw) && raw['_error']) {
@@ -331,6 +336,13 @@ export class Processor {
         }
         return onLoaded(item, content);
     }
+    private async yieldToEventLoop(): Promise<void> {
+        if (Date.now() - this.lastYieldAt >= YIELD_EVERY_MS) {
+            await new Promise((resolve) => setImmediate(resolve));
+            this.lastYieldAt = Date.now();
+        }
+    }
+
     /**
      * Reads an item from the content cache. `null` (or another falsy value) means it is not cached
      */

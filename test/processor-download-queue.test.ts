@@ -89,3 +89,32 @@ test('while only downloads are pending, the progress line says so and keeps coun
     const lines = written.filter((text) => /Scanning \(/.test(text) && /downloading 4 uncached/.test(text));
     assert.ok(lines.length >= 2, `the waiting line is shown repeatedly (${lines.length})`);
 });
+
+test('a scan of cached items lets timers and I/O run while it works', async () => {
+    // Every read resolves at once and every item costs some CPU, like a database cache: promise callbacks alone
+    // would keep the whole scan inside one turn of the event loop
+    class InstantProcessor extends Processor {
+        protected override async readCached(): Promise<unknown> {
+            for (const end = performance.now() + 1; performance.now() < end;) {
+                // Spends a millisecond
+            }
+            return { 'jcr:primaryType': 'cq:PageContent' };
+        }
+    }
+    const items = Array.from({ length: 120 }, (_, i) => `${root}/instant${i}`);
+    let loaded = 0;
+    let loadedWhenTimerFired = -1;
+    const timer = setTimeout(() => (loadedWhenTimerFired = loaded), 20);
+    await new InstantProcessor().processItems(
+        { root, list: items },
+        () => {},
+        () => void loaded++,
+        () => {},
+    );
+    clearTimeout(timer);
+    assert.equal(loaded, items.length);
+    assert.ok(
+        loadedWhenTimerFired >= 0 && loadedWhenTimerFired < items.length,
+        `the timer fired during the scan (after ${loadedWhenTimerFired} of ${items.length} items)`,
+    );
+});
