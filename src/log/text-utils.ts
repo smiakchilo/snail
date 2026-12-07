@@ -162,7 +162,8 @@ function addServiceLinks(anchor: string, href: string): string {
         return anchor;
     }
 
-    const thisIsAsset = isAsset(href);
+    // A path ending in `.html`/`.json` is a page (or its content) outside the DAM, and a file inside it
+    const thisIsAsset = isAsset(href) && (href.startsWith('/content/dam/') || !/\.(html?|json)$/i.test(href));
     let editHref = getUrl();
     if (thisIsAsset) {
         editHref += '/assetdetails.html';

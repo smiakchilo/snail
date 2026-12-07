@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { createWorkspace, load } from './helpers.ts';
+import { cacheHost, createWorkspace, load } from './helpers.ts';
 
 const seen: Array<{ url: string; cookie: string | undefined }> = [];
 const server = createServer((req, res) => {
@@ -12,6 +12,7 @@ const server = createServer((req, res) => {
     res.end('{}');
 });
 await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+const serverUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 after(() => {
     server.closeAllConnections();
     server.close();
@@ -20,8 +21,9 @@ after(() => {
 test('SSO session authentication uses explicit settings without loading a user script', async () => {
     const ws = createWorkspace();
     mkdirSync(join(ws.dir, 'auth'), { recursive: true });
+    // The saved session is named after the host and the port
     writeFileSync(
-        join(ws.dir, 'auth', '127.0.0.1.json'),
+        join(ws.dir, 'auth', `${cacheHost(serverUrl)}.json`),
         JSON.stringify({ cookie: 'login-token=test', obtainedAt: Date.now() }),
     );
     const { active } = await load<typeof import('../src/user.ts')>('user');
@@ -31,7 +33,7 @@ test('SSO session authentication uses explicit settings without loading a user s
     sso.isSsoHost = () => true;
     try {
         const settings = {
-            url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+            url: serverUrl,
             path: '/content/test',
             storagePath: ws.dir,
             maxParallel: 2,

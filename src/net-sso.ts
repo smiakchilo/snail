@@ -173,7 +173,7 @@ function cookieValue(cookie: string | null): string | undefined {
 }
 
 function sessionKey(settings: Settings): string {
-    return `auth/${new URL(settings.url).hostname}.json`;
+    return `auth/${storage.serverName(settings.url)}.json`;
 }
 
 function readSavedSession(settings: Settings): SavedSession | undefined {

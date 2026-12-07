@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { after, beforeEach, test } from 'node:test';
-import { createWorkspace, load } from './helpers.ts';
+import { cacheHost, createWorkspace, load } from './helpers.ts';
 
 // A local server stands in for Adobe-hosted AEM: only the cookies in `accepted` are signed in, everything else gets 401
 const accepted = new Set<string>();
@@ -56,7 +56,7 @@ const fakeAcquire: typeof ssoModule.sso.acquire = async (request) => {
 };
 ssoModule.sso.acquire = fakeAcquire;
 
-const savedSessionFile = join(ws.dir, 'auth', '127.0.0.1.json');
+const savedSessionFile = join(ws.dir, 'auth', `${cacheHost(baseUrl)}.json`);
 const fatal: string[] = [];
 net.setFatalHandler((message) => {
     fatal.push(message);

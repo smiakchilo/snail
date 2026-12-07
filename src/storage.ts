@@ -278,11 +278,18 @@ function escape(value: string): string {
 const SAFE_SEGMENT = /^[A-Za-z0-9-_.]+$/;
 
 /**
- * The folder of a server in the cache: `cache/<host>`, with the port after an underscore when there is one, so that
- * `localhost:4502` and `localhost:4503` do not share a folder
+ * The name of a server in file names: its host, with the port after an underscore when there is one, so that
+ * `localhost:4502` and `localhost:4503` do not share a cache folder or a saved session
+ */
+export function serverName(serverUrl: string): string {
+    return new URL(serverUrl).host.replace(':', '_');
+}
+
+/**
+ * The folder of a server in the cache: `cache/<server name>`
  */
 export function cacheRoot(serverUrl: string): string {
-    return 'cache/' + new URL(serverUrl).host.replace(':', '_');
+    return 'cache/' + serverName(serverUrl);
 }
 
 /**

@@ -86,6 +86,31 @@ test('a property node built by hand is still recognised by its @ path', () => {
     assert.equal(new Node('/p@a', null).is('property'), true);
 });
 
+test('getValue({ escapeHtml }) escapes &, < and > in strings and in the JSON text of objects', () => {
+    const text = new Node('/p@t', 'Tom & <b>Jerry</b> &lt;');
+    assert.equal(text.getValue(), 'Tom & <b>Jerry</b> &lt;');
+    assert.equal(text.getValue({ escapeHtml: true }), 'Tom &amp; &lt;b&gt;Jerry&lt;/b&gt; &amp;lt;');
+    assert.equal(
+        text.getValue({ escapeHtml: true, highlight: 'jerry', wrapIn: 'code' }),
+        '<code>Tom &amp; &lt;b&gt;<mark>Jerry</mark>&lt;/b&gt; &amp;lt;</code>',
+    );
+    // The highlight matches the text as it is, not its escaped form
+    assert.equal(
+        text.getValue({ escapeHtml: true, highlight: /Tom & <b>/ }),
+        '<mark>Tom &amp; &lt;b&gt;</mark>Jerry&lt;/b&gt; &amp;lt;',
+    );
+    assert.equal(
+        new Node('/p@t', 'a<a<').getValue({ escapeHtml: true, highlight: /</g }),
+        'a<mark>&lt;</mark>a<mark>&lt;</mark>',
+    );
+    assert.equal(new Node('/p@t', 'a<a<').getValue({ escapeHtml: true, highlight: /</ }), 'a<mark>&lt;</mark>a&lt;');
+
+    const object = new Node('/p/o', { note: '<script>&' });
+    assert.equal(object.getValue(), JSON.stringify({ note: '<script>&' }, null, 2));
+    assert.equal(object.getValue({ escapeHtml: true }), '{\n  "note": "&lt;script&gt;&amp;"\n}');
+    assert.equal(new Node('/p@n', 5).getValue({ escapeHtml: true }), 5);
+});
+
 test('getParent/getAncestor work for assets', () => {
     const deep = asset.findNode((n) => n.getName() === 'nested');
     assert.ok(deep);

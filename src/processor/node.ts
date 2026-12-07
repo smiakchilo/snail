@@ -547,11 +547,10 @@ export class Node {
     getValue(options: GetValueOptions = {}): JcrValue {
         let result = this.value;
         if (isString(result)) {
-            if (options.escapeHtml) {
-                result = result.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            }
             const highlight = isString(options.highlight) ? new RegExp(options.highlight, 'gi') : options.highlight;
-            if (isRegExp(highlight)) {
+            if (options.escapeHtml) {
+                result = escapeAndMark(result, isRegExp(highlight) ? highlight : undefined);
+            } else if (isRegExp(highlight)) {
                 result = result.replace(highlight, (match) => `<mark>${match}</mark>`);
             }
             if (options.wrapIn) {
@@ -564,6 +563,9 @@ export class Node {
             }
         } else if (isObject(result)) {
             result = JSON.stringify(result, null, 2);
+            if (options.escapeHtml) {
+                result = escapeHtml(result);
+            }
         }
         return result;
     }
@@ -941,6 +943,32 @@ function isPromise(value: unknown): value is Promise<unknown> {
 
 function asString(value: JcrValue | undefined): string | undefined {
     return isString(value) ? value : undefined;
+}
+
+function escapeHtml(text: string): string {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/**
+ * Escapes the text for HTML and wraps the matches of the pattern in `<mark>`. The pattern is matched against the text
+ * as it is, not against its escaped form. Like `String.replace`, a pattern without the `g` flag marks only the first
+ * match
+ */
+function escapeAndMark(text: string, pattern: RegExp | undefined): string {
+    if (!pattern) {
+        return escapeHtml(text);
+    }
+    const global = pattern.global ? pattern : new RegExp(pattern.source, pattern.flags + 'g');
+    let result = '';
+    let end = 0;
+    for (const match of text.matchAll(global)) {
+        result += escapeHtml(text.slice(end, match.index)) + `<mark>${escapeHtml(match[0])}</mark>`;
+        end = match.index + match[0].length;
+        if (!pattern.global) {
+            break;
+        }
+    }
+    return result + escapeHtml(text.slice(end));
 }
 
 function firstOf(refs: Generator<Node, void>): Node | undefined {

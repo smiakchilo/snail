@@ -95,7 +95,7 @@ async function run(
     const ws = createWorkspace();
     const host = options.savedSso ? 'author.adobeaemcloud.com' : cacheHost(url);
     const serverPort = (server.address() as AddressInfo).port;
-    // The folder of a server in the cache includes its port; the saved session is named after the host only
+    // The folder of a server in the cache and its saved session are named after the host and the port
     const cacheFolder = options.savedSso ? `${host}_${serverPort}` : host;
     if (options.list) {
         const dir = join(ws.dir, 'cache', cacheFolder, '.lists');
@@ -113,7 +113,7 @@ async function run(
     if (options.savedSso) {
         mkdirSync(join(ws.dir, 'auth'), { recursive: true });
         writeFileSync(
-            join(ws.dir, 'auth', `${host}.json`),
+            join(ws.dir, 'auth', `${cacheFolder}.json`),
             JSON.stringify({ cookie: 'login-token=test', obtainedAt: Date.now() }),
         );
     }

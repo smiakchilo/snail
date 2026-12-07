@@ -78,6 +78,23 @@ test('image, font, audio and office-document paths are linked as assets, like .p
     assert.notEqual(linked('page'), linked('png'));
 });
 
+test('a .html or .json path outside the DAM gets the page chips, inside the DAM the asset chips', async () => {
+    const { toHtmlString } = await load<typeof import('../src/log/text-utils.ts')>('log/text-utils');
+    const page = toHtmlString('/content/site/en/about.html');
+    assert.match(page, /editor\.html\/content\/site\/en\/about\.html"/);
+    assert.match(page, /index\.jsp#\/content\/site\/en\/about"/);
+    assert.doesNotMatch(page, /assetdetails/);
+    const content = toHtmlString('/content/site/en/about/jcr:content.json');
+    assert.match(content, /editor\.html\/content\/site\/en\/about\.html"/);
+    const damFile = toHtmlString('/content/dam/site/readme.html');
+    assert.match(damFile, /assetdetails\.html\/content\/dam\/site\/readme\.html"/);
+    assert.match(damFile, /index\.jsp#\/content\/dam\/site\/readme\.html"/);
+    assert.match(
+        toHtmlString('/content/site/files/guide.pdf'),
+        /assetdetails\.html\/content\/site\/files\/guide\.pdf"/,
+    );
+});
+
 test('auto-linking keeps highlighted text inside an absolute URL', async () => {
     const { toHtmlString } = await load<typeof import('../src/log/text-utils.ts')>('log/text-utils');
     const protocol = toHtmlString('<mark>https</mark>://example.com/a');
