@@ -1,11 +1,10 @@
 import * as storage from '../storage.ts';
 import type { Span } from '../types.ts';
 import { activeSettings } from '../user.ts';
-import type { CacheDriverName } from './driver-name.ts';
 import { FileCache } from './file-cache.ts';
 import { SqliteCache } from './sqlite-cache.ts';
 
-export type { CacheDriverName } from './driver-name.ts';
+export type CacheDriverName = 'file' | 'db' | 'db-gzip';
 
 /**
  * Where the content of items and the lists of item paths are cached. Callers pass real AEM paths; how a driver spells
@@ -71,4 +70,12 @@ export function contentCache(): ContentCache {
         current = { cache, driver: selected, url };
     }
     return current.cache;
+}
+
+/**
+ * Whether a value is a valid cache driver name
+ * @param value The value to check
+ */
+export function isCacheDriverName(value: unknown): value is CacheDriverName {
+    return ['file', 'db', 'db-gzip'].some((name) => name === value);
 }

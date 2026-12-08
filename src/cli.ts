@@ -1,5 +1,4 @@
-import { isCacheDriverName } from './cache/driver-name.ts';
-import type { CacheDriverName } from './cache/driver-name.ts';
+import { type CacheDriverName, isCacheDriverName } from './cache/cache.ts';
 
 /**
  * The command-line options understood by `src/app.ts`
