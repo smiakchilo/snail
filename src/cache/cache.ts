@@ -51,7 +51,7 @@ let current: { cache: ContentCache; driver: CacheDriverName; url: string } | und
 
 /**
  * Chooses the driver used by `contentCache()`. Call it before the first cache access: `app.ts` does it from the
- * command line
+ * user-script settings
  */
 export function selectCacheDriver(name: CacheDriverName): void {
     selected = name;

@@ -213,7 +213,7 @@ async function runSample(file: string): Promise<{ report: string; requests: type
     const wrapper = ws.writeScript(
         `run-${file.replace(/\W/g, '-')}.mjs`,
         `import { settings } from ${JSON.stringify(sample)};
-Object.assign(settings, ${JSON.stringify({ url, auth: 'test:test', storagePath: ws.dir, cacheOnly: true, maxParallel: 4 })});
+Object.assign(settings, ${JSON.stringify({ url, auth: 'test:test', storagePath: ws.dir, cacheOnly: true, maxParallel: 4, cacheDriver: 'file' })});
 delete settings.proxy;
 export * from ${JSON.stringify(sample)};
 `,
@@ -222,7 +222,6 @@ export * from ${JSON.stringify(sample)};
         fileURLToPath(new URL('../src/app.ts', import.meta.url)),
         wrapper,
         '--no-open',
-        '--cache=file',
     ]);
     let output = '';
     child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));

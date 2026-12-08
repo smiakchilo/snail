@@ -1,5 +1,3 @@
-import { type CacheDriverName, isCacheDriverName } from './cache/cache.ts';
-
 /**
  * The command-line options understood by `src/app.ts`
  */
@@ -13,11 +11,7 @@ export interface CliArguments {
      */
     open: boolean;
     /**
-     * The cache driver given as `--cache=file`, `--cache=db` or `--cache=db-gzip`; absent when the option is not used
-     */
-    cache?: CacheDriverName;
-    /**
-     * Arguments that look like options (`--...`) but are not supported, including a `--cache` with another value
+     * Arguments that look like options (`--...`) but are not supported
      */
     unknown: string[];
 }
@@ -31,11 +25,8 @@ export interface CliArguments {
 export function parseArguments(args: string[]): CliArguments {
     const result: CliArguments = { open: true, unknown: [] };
     for (const arg of args) {
-        const driver = arg.startsWith('--cache=') ? arg.slice('--cache='.length) : undefined;
         if (arg === '--no-open') {
             result.open = false;
-        } else if (isCacheDriverName(driver)) {
-            result.cache = driver;
         } else if (arg.startsWith('--')) {
             result.unknown.push(arg);
         } else if (result.script === undefined) {

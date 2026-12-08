@@ -48,11 +48,11 @@ test('T-CACHE-DB-SCHEMA: a database of a newer version is refused with a hint to
         (error: Error) => {
             assert.ok(error.message.includes(first.location), error.message);
             assert.match(error.message, /newer/);
-            assert.match(error.message, /--cache=file/);
+            assert.match(error.message, /cacheDriver: 'file'/);
             return true;
         },
     );
-    await assert.rejects(cache.readItem('/x'), /--cache=file/);
+    await assert.rejects(cache.readItem('/x'), /cacheDriver: 'file'/);
 });
 
 test('T-CACHE-DB-MISSING: an offline scan without a database names the file and an existing file cache', async () => {
@@ -64,7 +64,7 @@ test('T-CACHE-DB-MISSING: an offline scan without a database names the file and 
     });
     ws.putContent('fixture.local', 'content/old', page);
     const withFiles = new SqliteCache(ws.dir, url);
-    await assert.rejects(withFiles.listItems('/content'), /file cache of this server exists.*--cache=file/s);
+    await assert.rejects(withFiles.listItems('/content'), /file cache of this server exists.*cacheDriver: 'file'/s);
     await assert.rejects(withFiles.listItems('/content'), /nothing to scan offline/);
 });
 

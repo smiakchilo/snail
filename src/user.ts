@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import path from 'path';
 import { pathToFileURL } from 'url';
+import { isCacheDriverName } from './cache/cache.ts';
 import * as log from './log/log.ts';
 import type { Settings, UserScript } from './types.ts';
 import { currentDirectory, errorMessage, isObject } from './utils.ts';
@@ -67,6 +68,9 @@ export function validateSettings(settings: Settings): string[] {
     const pathsValid = paths.length > 0 && paths.every((p) => typeof p === 'string' && p.trim() !== '');
     if (!pathsValid) {
         problems.push('`path` (the scan path) must be a non-empty string or a non-empty array of strings');
+    }
+    if (settings.cacheDriver !== undefined && !isCacheDriverName(settings.cacheDriver)) {
+        problems.push('`cacheDriver` must be `db-gzip`, `db` or `file`');
     }
     for (const name of ['maxParallelNet', 'maxParallel', 'maxParallelDisk'] as const) {
         const value: unknown = settings[name];

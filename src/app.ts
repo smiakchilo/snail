@@ -40,9 +40,7 @@ class LazyProcessor extends Processor {
 (async function app(script?: string): Promise<void> {
     const cli = parseArguments(process.argv.slice(2));
     if (cli.unknown.length > 0) {
-        log.error(
-            `Unknown option(s): ${cli.unknown.join(', ')}. Supported options: --no-open, --cache=db-gzip, --cache=db, --cache=file`,
-        );
+        log.error(`Unknown option(s): ${cli.unknown.join(', ')}. Supported options: --no-open`);
         process.exitCode = 1;
         return;
     }
@@ -57,7 +55,7 @@ class LazyProcessor extends Processor {
         process.exitCode = 1;
         return;
     }
-    selectCacheDriver(cli.cache ?? 'db-gzip');
+    selectCacheDriver(userData.settings.cacheDriver ?? 'db-gzip');
     const poolSize = Number(process.env['UV_THREADPOOL_SIZE']) || 4;
     const requestedDisk = userData.settings.maxParallelDisk;
     if (requestedDisk !== undefined && requestedDisk > poolSize) {

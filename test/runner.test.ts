@@ -96,12 +96,12 @@ test('fatal app errors are reported and exit nonzero without network access', ()
     const script = ws.writeScript(
         'fatal.mjs',
         `
-export const settings = { url: 'http://fixture.local', path: 'cache:/content/test', storagePath: ${JSON.stringify(ws.dir)}, maxParallel: 1 };
+export const settings = { url: 'http://fixture.local', path: 'cache:/content/test', storagePath: ${JSON.stringify(ws.dir)}, maxParallel: 1, cacheDriver: 'file' };
 export function before() { throw new Error('fatal fixture'); }
 `,
     );
     const app = resolve(import.meta.dirname, '..', 'src', 'app.ts');
-    const result = spawnSync(process.execPath, [app, script, '--cache=file'], { encoding: 'utf8', timeout: 30_000 });
+    const result = spawnSync(process.execPath, [app, script], { encoding: 'utf8', timeout: 30_000 });
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /Fatal error: fatal fixture/);
 });

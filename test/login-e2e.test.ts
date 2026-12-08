@@ -59,13 +59,13 @@ test('the CLI logs in with settings.auth and sends the session cookie afterwards
         'login.mjs',
         `export const settings = {
     url: 'http://127.0.0.1:${port}', path: '/content/test', auth: 'user:pa:ss',
-    storagePath: ${JSON.stringify(ws.dir)}, maxParallel: 2, format: 'csv',
+    storagePath: ${JSON.stringify(ws.dir)}, maxParallel: 2, format: 'csv', cacheDriver: 'file',
 };
 export function page() {}
 `,
     );
     const app = fileURLToPath(new URL('../src/app.ts', import.meta.url));
-    const child = spawn(process.execPath, [app, scriptUrl, '--no-open', '--cache=file'], {
+    const child = spawn(process.execPath, [app, scriptUrl, '--no-open'], {
         stdio: ['ignore', 'pipe', 'pipe'],
     });
     let output = '';

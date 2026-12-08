@@ -127,6 +127,7 @@ export const settings = ${JSON.stringify({
             ...(options.savedSso ? { proxy: proxyUrl } : { auth: 'user:pass' }),
             cacheResourceList: '1d',
             cacheResourceContent: '1d',
+            cacheDriver: 'file',
             storagePath: ws.dir,
             maxParallel: 8,
             format: 'csv',
@@ -138,7 +139,6 @@ ${options.visitor ?? 'export function page() {}'}
         fileURLToPath(new URL('../src/app.ts', import.meta.url)),
         script,
         '--no-open',
-        '--cache=file',
     ]);
     let output = '';
     child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));

@@ -19,13 +19,10 @@ test('parseArguments: the script is the first plain argument, --no-open turns th
     assert.deepEqual(parseArguments([]), { open: true, unknown: [] });
 });
 
-test('parseArguments: --cache selects the cache driver, any other value is an unknown option', () => {
-    assert.deepEqual(parseArguments(['--cache=file', 'x']), { script: 'x', open: true, cache: 'file', unknown: [] });
-    assert.deepEqual(parseArguments(['x', '--cache=db']), { script: 'x', open: true, cache: 'db', unknown: [] });
-    assert.deepEqual(parseArguments(['--cache=db-gzip']), { open: true, cache: 'db-gzip', unknown: [] });
-    assert.deepEqual(parseArguments(['--cache=sqlite', '--cache']), {
+test('parseArguments: removed cache options are unknown', () => {
+    assert.deepEqual(parseArguments(['--cache=file', '--cache=db', '--cache=db-gzip']), {
         open: true,
-        unknown: ['--cache=sqlite', '--cache'],
+        unknown: ['--cache=file', '--cache=db', '--cache=db-gzip'],
     });
 });
 
@@ -70,12 +67,13 @@ ${direct ? `import { autorun } from ${JSON.stringify(srcUrl('autorun'))};\nautor
 export const settings = {
     url: ${JSON.stringify(baseUrl)}, path: 'cache:/content/test',
     storagePath: ${JSON.stringify(ws.dir)}, maxParallel: 2, format: 'csv',
+    ${driver === 'default' ? '' : `cacheDriver: ${JSON.stringify(driver)},`}
 };
 export function page(src) { log.cell('Page', src.getPath()); }
 `,
     );
     const appPath = fileURLToPath(new URL('../src/app.ts', import.meta.url));
-    const options = ['--no-open', ...(driver === 'default' ? [] : [`--cache=${driver}`])];
+    const options = ['--no-open'];
     const args = direct ? [fileURLToPath(scriptUrl), ...options] : [appPath, scriptUrl, ...options];
     const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';
@@ -100,15 +98,15 @@ test('--no-open prints the report path and exits 0; a cache: run makes no reques
 
 test('a script started directly (autorun) passes --no-open on to the runner', () => runOffline(true));
 
-test('T-CACHE-CLI: --cache=db and --cache=db-gzip read their databases, and a run without the option reads the db-gzip one', async () => {
+test('cacheDriver selects each database, and the default reads the gzip database', async () => {
     await runOffline(false, 'db');
     await runOffline(false, 'db-gzip');
     await runOffline(false, 'default');
 });
 
-test('T-CACHE-CLI: --cache reaches the runner from a script started directly (autorun)', () => runOffline(true, 'db'));
+test('cacheDriver is honored when a script is started directly (autorun)', () => runOffline(true, 'db'));
 
-test('T-CACHE-CLI: a --cache value other than file or db stops the run with exit code 1', async () => {
+test('removed --cache option stops the run with exit code 1', async () => {
     const appPath = fileURLToPath(new URL('../src/app.ts', import.meta.url));
     const child = spawn(process.execPath, [appPath, 'whatever', '--cache=sqlite', '--no-open'], {
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -119,7 +117,26 @@ test('T-CACHE-CLI: a --cache value other than file or db stops the run with exit
     const code = await new Promise<number | null>((resolve) => child.on('exit', resolve));
     assert.equal(code, 1, output);
     assert.match(output, /Unknown option\(s\): --cache=sqlite/);
-    assert.match(output, /--cache=db-gzip, --cache=db, --cache=file/);
+    assert.match(output, /Supported options: --no-open/);
+});
+
+test('invalid cacheDriver settings stop the run before accessing the cache', async () => {
+    const ws = createWorkspace();
+    const script = ws.writeScript(
+        'invalid-cache.mjs',
+        `
+export const settings = { url: 'http://fixture.local', path: 'cache:/content', storagePath: ${JSON.stringify(ws.dir)}, cacheDriver: 'sqlite' };
+`,
+    );
+    const appPath = fileURLToPath(new URL('../src/app.ts', import.meta.url));
+    const child = spawn(process.execPath, [appPath, script, '--no-open'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = '';
+    child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')));
+    child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')));
+    const code = await new Promise<number | null>((resolve) => child.on('exit', resolve));
+    assert.equal(code, 1, output);
+    assert.match(output, /`cacheDriver` must be `db-gzip`, `db` or `file`/);
+    assert.equal(existsSync(join(ws.dir, 'cache')), false);
 });
 
 test('isExecuted recognises the entry script however its path is spelled', () => {

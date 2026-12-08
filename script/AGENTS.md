@@ -90,11 +90,11 @@ npm run typecheck                             # type-checks every .ts script
 - `npm run snail -- <project>/<name>` resolves `script/<project>/<name>.ts`, then `.js`, `.mts`, `.mjs`. If both
   `.ts` and `.js` exist the runner refuses to guess. `node script/<project>/<name>.ts` works too (the `autorun` line).
 - `--no-open` prints the report path instead of opening the browser. Unknown options exit with code 1.
-- `--cache=db-gzip` (the default), `--cache=db` or `--cache=file` chooses where the content and list caches live: db-gzip
+- `cacheDriver: 'db-gzip'` (the default), `'db'` or `'file'` in the script settings chooses where the content and list caches live: db-gzip
   keeps everything of a host in one SQLite file with gzip-compressed item content, `<storagePath>/cache/<host>.gz.sqlite`;
   db is the same with plain content, `<host>.sqlite`; file keeps one small file per item under
   `<storagePath>/cache/<host>/`. The three caches are separate: a run with one driver does not see what another
-  stored. `cacheOnly: true` / `cache:` scans read the cache of the chosen driver, and with db and db-gzip they report items in a
+  stored. The former `--cache` option is no longer supported. `cacheOnly: true` / `cache:` scans read the cache of the chosen driver, and with db and db-gzip they report items in a
   different order than with files (each item before its children, siblings by character code).
 - File names: kebab-case and descriptive. A leading `_` marks helpers (`_setup.ts`); they are not run as scripts.
 
@@ -137,7 +137,7 @@ export function after(settings: Settings) {}           // optional, once at the 
   use `env: 'local'`); without `env` the first environment of `_setup.ts` is used. Useful keys: `path`,
   `excludePath` (POSIX globs),
   `format` (`'html'` | `'csv'`), `cacheOnly`, `references`, `maxParallelNet` (or `maxParallel`), `maxParallelDisk`, `model`, `preprocessor`,
-  `cacheResourceList` / `cacheResourceContent` (cache lifetime, e.g. `'1d'`).
+  `cacheResourceList` / `cacheResourceContent` (cache lifetime, e.g. `'1d'`), `cacheDriver` (cache format).
 
 ## 5. Dispatch and traversal (the rules that surprise people)
 
@@ -240,7 +240,7 @@ must equal that caption form or an extra column appears. Simplest: use plain cap
   the downloaded content with no listing, no downloads and no login. A script's own `fetch` still goes online.
 - **Fixtures:** `test/samples.test.ts` shows how to run a script end to end against hand-written JSON: it writes
   content files into a temporary cache folder, points `storagePath` at it, sets `cacheOnly: true` and starts
-  `node src/app.ts <script> --no-open` (a local mock server answers the few requests a script makes itself).
+  `node src/app.ts <script> --no-open` with `cacheDriver: 'file'` (a local mock server answers the few requests a script makes itself).
 - **Types:** `npm run typecheck` checks all `.ts` scripts. JavaScript scripts are not checked.
 
 ## 10. Samples (`script/samples/`, WKND demo site)

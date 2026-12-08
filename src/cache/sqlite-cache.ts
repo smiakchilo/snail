@@ -141,21 +141,7 @@ export class SqliteCache implements ContentCache {
             db.exec('PRAGMA journal_mode = WAL');
             db.exec('PRAGMA synchronous = NORMAL');
             db.exec(SCHEMA);
-            const compression = this.compress ? 'gzip' : 'none';
-            db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('compression', ?)").run(compression);
-            const stored = db.prepare("SELECT value FROM meta WHERE key = 'compression'").get()?.['value'];
-            if (stored !== compression) {
-                throw new Error(`it holds ${String(stored)} item content, not ${compression}`);
-            }
-            db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)").run(
-                String(SCHEMA_VERSION),
-            );
-            const version = Number(db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.['value']);
-            if (!(version <= SCHEMA_VERSION)) {
-                throw new Error(
-                    `its schema version is ${version}, newer than the ${SCHEMA_VERSION} that this version understands`,
-                );
-            }
+            validateMetadata(db, this.compress);
             const statements: Statements = {
                 readItem: db.prepare('SELECT body, updated FROM content WHERE path = ?'),
                 writeItem: db.prepare(
@@ -183,16 +169,32 @@ export class SqliteCache implements ContentCache {
             }
             throw new Error(
                 `Could not use the cache database ${this.location}: ${errorMessage(e)}. ` +
-                    'Run with --cache=file to use the file cache instead',
+                    "Set cacheDriver: 'file' in the script settings to use the file cache instead",
             );
         }
     }
 
     private missingMessage(): string {
         const hint = fs.existsSync(this.fileCacheDir)
-            ? ` A file cache of this server exists at ${this.fileCacheDir}; run with --cache=file to read it`
+            ? ` A file cache of this server exists at ${this.fileCacheDir}; set cacheDriver: 'file' in the script settings to read it`
             : '';
         return `There is no cache database ${this.location}, so there is nothing to scan offline.${hint}`;
+    }
+}
+
+function validateMetadata(db: DatabaseSync, compress: boolean): void {
+    const compression = compress ? 'gzip' : 'none';
+    db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('compression', ?)").run(compression);
+    const stored = db.prepare("SELECT value FROM meta WHERE key = 'compression'").get()?.['value'];
+    if (stored !== compression) {
+        throw new Error(`it holds ${String(stored)} item content, not ${compression}`);
+    }
+    db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)").run(String(SCHEMA_VERSION));
+    const version = Number(db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.['value']);
+    if (!(version <= SCHEMA_VERSION)) {
+        throw new Error(
+            `its schema version is ${version}, newer than the ${SCHEMA_VERSION} that this version understands`,
+        );
     }
 }
 

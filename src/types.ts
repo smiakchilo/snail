@@ -1,4 +1,5 @@
 import type { Node } from './processor/node.ts';
+import type { CacheDriverName } from './cache/cache.ts';
 
 /* ----------------------
    JSON content (from AEM)
@@ -122,6 +123,10 @@ export interface Settings {
      * Content-cache lifetime; `false` disables caching of downloaded item content
      */
     cacheResourceContent?: Span | false;
+    /**
+     * Cache storage format; defaults to `db-gzip`
+     */
+    cacheDriver?: CacheDriverName;
     /**
      * Directory used to persist list and content caches
      */

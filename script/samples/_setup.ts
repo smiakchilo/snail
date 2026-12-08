@@ -36,6 +36,7 @@ const COMMON: Partial<Settings> = {
     cacheResourceContent: '1d',
     // proxy: 'http://proxy.example.com:8080',
     // storagePath: 'D:\\snail-cache',
+    // cacheDriver: 'db-gzip', // 'file' is easier to inspect, 'db' is faster, 'db-gzip' is reasonably fast and smallest
 };
 
 /* ------------
