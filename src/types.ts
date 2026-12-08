@@ -106,10 +106,6 @@ export interface Settings {
      */
     maxParallel?: number;
     /**
-     * Content sourcing strategy; `walk` forces Sling JSON endpoints, while `crx` selects CRXDE when available
-     */
-    sourcing?: 'walk' | 'crx';
-    /**
      * Whether to build the graph used by `findReferences` and `findReferrers` from the first item. Without it the graph
      * is switched on by the first reference query, and the items loaded before that query are re-read from the
      * content cache; an online scan without `cacheResourceContent` then stops with an error
@@ -248,7 +244,8 @@ export interface Capabilities {
      */
     authenticated: boolean;
     /**
-     * Whether the QueryBuilder endpoint responded to its capability probe
+     * Whether the QueryBuilder endpoint responded to its capability probe; it makes QueryBuilder the second choice for
+     * listing, after CRXDE
      */
     querybuilder?: boolean;
     /**

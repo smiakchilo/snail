@@ -4,38 +4,16 @@ import open from 'open';
 import * as os from 'os';
 import * as path from 'path';
 import { contentCache, selectCacheDriver } from './cache/cache.ts';
-import { CrxLister } from './lister/lister-crx.ts';
-import { WalkingLister } from './lister/lister-walk.ts';
-import { Lister } from './lister/lister.ts';
+import { ChainLister } from './lister/lister-chain.ts';
 import { parseArguments } from './cli.ts';
 import * as log from './log/log.ts';
 import * as net from './net.ts';
 import { CacheProcessor } from './processor/processor-cache.ts';
-import { CrxWalkingProcessor } from './processor/processor-crx.ts';
-import { WalkingProcessor } from './processor/processor-walk.ts';
+import { ChainProcessor } from './processor/processor-chain.ts';
 import { Processor } from './processor/processor.ts';
 import type { Listing } from './types.ts';
 import { readUserData, validateSettings } from './user.ts';
 import { errorMessage, isString } from './utils.ts';
-
-class LazyLister extends Lister {
-    override async prepareList(path: string): Promise<string[]> {
-        const capabilities = await net.ensureCapabilities();
-        const lister = this.settings.sourcing !== 'walk' && capabilities.crxde ? new CrxLister() : new WalkingLister();
-        return lister.prepareList(path);
-    }
-}
-
-class LazyProcessor extends Processor {
-    override async download(path: string): Promise<unknown> {
-        const capabilities = await net.ensureCapabilities();
-        const processor =
-            this.settings.sourcing !== 'walk' && capabilities.crxde
-                ? new CrxWalkingProcessor()
-                : new WalkingProcessor();
-        return processor.download(path);
-    }
-}
 
 (async function app(script?: string): Promise<void> {
     const cli = parseArguments(process.argv.slice(2));
@@ -54,6 +32,12 @@ class LazyProcessor extends Processor {
         log.error(`The settings of the user script are invalid:\n- ${problems.join('\n- ')}`);
         process.exitCode = 1;
         return;
+    }
+    if (Object.hasOwn(userData.settings, 'sourcing')) {
+        log.warn(
+            'The "sourcing" setting is no longer supported and is ignored: the strategy follows the endpoints the ' +
+                'instance offers. Remove it from the script settings',
+        );
     }
     selectCacheDriver(userData.settings.cacheDriver ?? 'db-gzip');
     const poolSize = Number(process.env['UV_THREADPOOL_SIZE']) || 4;
@@ -89,7 +73,7 @@ class LazyProcessor extends Processor {
     }
 
     net.enableLazyAuthentication();
-    let contentProcessor: Processor = new LazyProcessor();
+    let contentProcessor: Processor = new ChainProcessor();
 
     let listing: Listing;
     if (offline) {
@@ -97,7 +81,7 @@ class LazyProcessor extends Processor {
         const paths = (Array.isArray(scanPath) ? scanPath : [scanPath]).map((path) => path.replace(/^cache:/, ''));
         listing = Object.fromEntries(paths.map((path) => [path, []]));
     } else {
-        listing = await new LazyLister().getListing(true);
+        listing = await new ChainLister().getListing(true);
     }
 
     await contentProcessor.process(
