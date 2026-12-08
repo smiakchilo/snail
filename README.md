@@ -1,6 +1,6 @@
-# Snail CLI
+# Snail
 
-Snail CLI is a read-only AEM content crawler that lets JavaScript or TypeScript scripts search pages and assets and
+Snail is a CLI-based AEM content crawler that lets JavaScript or TypeScript scripts search pages and assets and
 write HTML or CSV reports. It runs locally; nothing is deployed to AEM.
 
 ## Requirements

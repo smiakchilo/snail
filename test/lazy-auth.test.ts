@@ -38,9 +38,6 @@ const server = createServer((req, res) => {
         res.statusCode = crxAvailable ? 200 : 404;
     } else if (req.url === '/bin/querybuilder.json') {
         res.statusCode = 404;
-    } else if (req.url?.startsWith('/crx/de/query.jsp')) {
-        res.end(JSON.stringify({ results: [{ path: '/content/test/home' }] }));
-        return;
     } else if (req.url?.startsWith('/crx/server/crx.default/')) {
         res.end(JSON.stringify({ 'jcr:primaryType': 'cq:PageContent' }));
         return;
@@ -243,12 +240,13 @@ test('a stale item triggers sign-in without re-fetching fresh content', async ()
     );
 });
 
-test('a cache miss retains CRX sourcing when CRXDE is available', async () => {
+test('a cache miss downloads from CRX when CRXDE is available, and no longer lists with its query', async () => {
     crxAvailable = true;
     try {
         const result = await run();
         assert.equal(result.code, 0, result.output);
-        assert.ok(result.requests.some((r) => r.url.startsWith('/crx/de/query.jsp')));
+        assert.ok(!result.requests.some((r) => r.url.startsWith('/crx/de/query.jsp')));
+        assert.ok(result.requests.some((r) => r.url === '/content/test.1.json'));
         assert.ok(result.requests.some((r) => r.url.startsWith('/crx/server/crx.default/')));
     } finally {
         crxAvailable = false;

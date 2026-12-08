@@ -66,7 +66,7 @@ net.requestPolicy.retries = 0;
 net.requestPolicy.timeoutMs = 500;
 const { instance } = await load<typeof import('../src/storage.ts')>('storage');
 const { WalkingLister } = await load<typeof import('../src/lister/lister-walk.ts')>('lister/lister-walk');
-const { CrxLister } = await load<typeof import('../src/lister/lister-crx.ts')>('lister/lister-crx');
+const { QueryBuilderLister } = await load<typeof import('../src/lister/lister-qb.ts')>('lister/lister-qb');
 const { WalkingProcessor } =
     await load<typeof import('../src/processor/processor-walk.ts')>('processor/processor-walk');
 const { CrxWalkingProcessor } =
@@ -104,7 +104,7 @@ const failures = [
     { name: 'timeout', status: 200, body: {}, timeout: true },
 ];
 
-for (const Lister of [WalkingLister, CrxLister]) {
+for (const Lister of [WalkingLister, QueryBuilderLister]) {
     test(`${Lister.name} preserves stale list bytes and date and retries after recovery`, async () => {
         seed(listKey, [root, item]);
         const before = snapshot(listKey);
@@ -119,8 +119,13 @@ for (const Lister of [WalkingLister, CrxLister]) {
         brokenConnection = false;
         timeout = false;
         status = 200;
-        body = Lister === CrxLister ? { results: [{ path: item }] } : { 'jcr:primaryType': 'cq:Page' };
-        assert.deepEqual(await new Lister().getListing(true), { [root]: [Lister === CrxLister ? item : root] });
+        body =
+            Lister === QueryBuilderLister
+                ? { hits: [{ 'jcr:path': item }], more: false }
+                : { 'jcr:primaryType': 'cq:Page' };
+        assert.deepEqual(await new Lister().getListing(true), {
+            [root]: Lister === QueryBuilderLister ? [root, item] : [root],
+        });
         assert.ok(snapshot(listKey).mtime > before.mtime);
     });
 }
@@ -137,16 +142,16 @@ test('a failed walking child is skipped; the rest of the tree is listed and cach
     assert.ok(snapshot(listKey).mtime > before.mtime);
 });
 
-test('malformed CRX rows cannot become a partial or root-only cached list', async () => {
+test('malformed QueryBuilder answers cannot become a partial or root-only cached list', async () => {
     seed(listKey, [root, item]);
     const before = snapshot(listKey);
     status = 200;
     for (body of [
-        { results: [{ path: item }, {}] },
-        { results: [], success: false },
-        { results: [], error: 'denied' },
+        { hits: [{ 'jcr:path': item }, {}], more: false },
+        { hits: [], success: false },
+        { hits: [], error: 'denied' },
     ]) {
-        await assert.rejects(new CrxLister().getListing(true));
+        await assert.rejects(new QueryBuilderLister().getListing(true));
         assert.deepEqual(snapshot(listKey), before);
     }
 });

@@ -1,4 +1,3 @@
-import { CrxLister } from './lister-crx.ts';
 import { QueryBuilderLister } from './lister-qb.ts';
 import { WalkingLister } from './lister-walk.ts';
 import { Lister } from './lister.ts';
@@ -8,9 +7,10 @@ import type { Capabilities } from '../types.ts';
 import { errorMessage } from '../utils.ts';
 
 /**
- * Lists every root with the best strategy the instance offers and falls back to the next one when it fails: CRXDE
- * (when probed as available), then QueryBuilder (when probed as available), then the tree walk, which is always
- * tried last. A failed attempt leaves no partial result, so only a complete list is returned (and cached)
+ * Lists every root with QueryBuilder when the instance offers it and falls back to the tree walk when that fails; the
+ * tree walk is also used when QueryBuilder is not offered. A failed attempt leaves no partial result, so only a
+ * complete list is returned (and cached). The CRXDE query is not used: it cannot be paged, and a large repository
+ * exceeds the query read limit or never answers
  */
 export class ChainLister extends Lister {
     private readonly capabilities: () => Promise<Capabilities>;
@@ -22,27 +22,15 @@ export class ChainLister extends Lister {
 
     override async prepareList(path: string): Promise<string[]> {
         const capabilities = await this.capabilities();
-        const attempts: Array<{ name: string; lister: Lister }> = [];
-        if (capabilities.crxde) {
-            attempts.push({ name: 'CRXDE query', lister: new CrxLister() });
-        }
         if (capabilities.querybuilder) {
-            attempts.push({ name: 'QueryBuilder', lister: new QueryBuilderLister() });
-        }
-        attempts.push({ name: 'tree walk', lister: new WalkingLister() });
-
-        for (const [index, { name, lister }] of attempts.entries()) {
-            log.debug(`Listing ${path} with ${name}`);
+            log.debug(`Listing ${path} with QueryBuilder`);
             try {
-                return await lister.prepareList(path);
+                return await new QueryBuilderLister().prepareList(path);
             } catch (error) {
-                const next = attempts[index + 1];
-                if (!next) {
-                    throw error;
-                }
-                log.debug(`Listing ${path} with ${name} failed (${errorMessage(error)}); trying ${next.name}`);
+                log.debug(`Listing ${path} with QueryBuilder failed (${errorMessage(error)}); trying tree walk`);
             }
         }
-        throw new Error('unreachable');
+        log.debug(`Listing ${path} with tree walk`);
+        return new WalkingLister().prepareList(path);
     }
 }

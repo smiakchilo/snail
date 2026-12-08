@@ -16,7 +16,7 @@ interface TreeNode {
     _error?: string;
 }
 
-interface ChildKind {
+export interface ChildKind {
     item: boolean;
     descend: boolean;
 }
@@ -25,17 +25,17 @@ interface ChildKind {
  * What a walk looks for: pages (the root is always an item), or assets under folders (the root is an item only if
  * it is itself an asset)
  */
-interface Strategy {
+export interface Strategy {
     rootIsItem: boolean;
-    classify: (child: unknown) => ChildKind | undefined;
+    classify: (child: unknown, key: string) => ChildKind | undefined;
 }
 
-const PAGES: Strategy = {
+export const PAGES: Strategy = {
     rootIsItem: true,
     classify: (child) => (primaryType(child) === 'cq:Page' ? { item: true, descend: true } : undefined),
 };
 
-const ASSETS: Strategy = {
+export const ASSETS: Strategy = {
     rootIsItem: false,
     classify: (child) => {
         const type = primaryType(child);
@@ -105,39 +105,56 @@ async function getChildren(
     onError: (node: TreeNode, error: unknown) => void,
 ): Promise<void> {
     onStart(node.path);
-    const url = net.getResourceUrl(node.path) + '.1.json';
-    const response = await net.fetch(url);
-    if (!response) {
-        onError(node, 'No response');
+    let result: Awaited<ReturnType<typeof fetchChildren>>;
+    try {
+        result = await fetchChildren(node.path, strategy);
+    } catch (e) {
+        onError(node, errorMessage(e));
         return;
     }
+    // The node reports its own type, which decides whether a root that is not a page is an item (an asset)
+    if (!strategy.rootIsItem && result.type === 'dam:Asset') {
+        node.item = true;
+    }
+    onSuccess(node, result.children);
+}
+
+/**
+ * Reads the children of a resource that the strategy cares about, with the node's own primary type. Throws an
+ * error whose message is the reason when the resource cannot be read
+ *
+ * @param path - The repository path of the resource
+ * @param strategy - What counts as an item or a folder to walk through
+ * @returns The primary type of the resource and its classified children
+ */
+export async function fetchChildren(
+    path: string,
+    strategy: Strategy,
+): Promise<{ type: unknown; children: Array<{ path: string } & ChildKind> }> {
+    const response = await net.fetch(net.getResourceUrl(path) + '.1.json');
+    if (!response) {
+        throw new Error('No response');
+    }
     if (!response.ok) {
-        onError(node, `Response status ${response.status}`);
-        return;
+        throw new Error(`Response status ${response.status}`);
     }
     let json: unknown;
     try {
         json = await response.json();
     } catch (e) {
-        onError(node, `Invalid JSON (${errorMessage(e)})`);
-        return;
+        throw new Error(`Invalid JSON (${errorMessage(e)})`);
     }
     if (!isObject(json) || typeof primaryType(json) !== 'string' || !primaryType(json) || json['_error']) {
-        onError(node, 'Unexpected response');
-        return;
-    }
-    // The node reports its own type, which decides whether a root that is not a page is an item (an asset)
-    if (!strategy.rootIsItem && primaryType(json) === 'dam:Asset') {
-        node.item = true;
+        throw new Error('Unexpected response');
     }
     const children: Array<{ path: string } & ChildKind> = [];
     for (const [key, value] of Object.entries(json)) {
-        const kind = strategy.classify(value);
+        const kind = strategy.classify(value, key);
         if (kind) {
-            children.push({ path: node.path + '/' + key, ...kind });
+            children.push({ path: path + '/' + key, ...kind });
         }
     }
-    onSuccess(node, children);
+    return { type: primaryType(json), children };
 }
 
 function flattenTree(tree: TreeNode, acc: string[] = []): string[] {
