@@ -16,6 +16,7 @@ export class CsvAppender extends FileAppender {
     private columns: string[] = [];
     private columnsWritten = false;
     private lineCount = 0;
+    private hasResults = false;
     /**
      * The row being built: raw (unescaped) cell texts by column index; `undefined` marks a column not set yet
      */
@@ -68,6 +69,7 @@ export class CsvAppender extends FileAppender {
         if (index === -1) {
             return;
         }
+        this.hasResults = true;
         if (label) {
             if (this.rowKeyColumn === -1) {
                 this.rowKeyColumn = index;
@@ -138,6 +140,7 @@ export class CsvAppender extends FileAppender {
         if (args.length === 0 || !args[0]) {
             return;
         }
+        this.hasResults = true;
         this.flushRow();
         this.writeLine(args.map((a) => escapeCell(String(a))).join(','));
     }
@@ -167,6 +170,9 @@ export class CsvAppender extends FileAppender {
     }
 
     async end(): Promise<number> {
+        if (!this.hasResults) {
+            this.writeLine('0 results', false);
+        }
         this.flushRow();
         await endStream(this.writer);
         return this.writer.bytesWritten;

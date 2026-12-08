@@ -49,7 +49,7 @@ export interface ItemSet {
 
 export type OnStart = (path: string) => void;
 export type OnLoaded = (path: string, content: JcrObject) => unknown;
-export type OnError = (path: string, error: unknown) => unknown;
+export type OnError = (path: string, error: unknown, severity?: 'warning') => unknown;
 
 export class Processor {
     readonly settings: Settings;
@@ -141,8 +141,13 @@ export class Processor {
             return visitForItem(node, (error) => onError(path, error), ...(processors as Array<Visitor | undefined>));
         };
         const failedItems = new Set<string>();
-        const onError: OnError = (path, e) => {
-            log.error(`Error processing ${path}: ${errorMessage(e)}`);
+        const onError: OnError = (path, e, severity) => {
+            const message = `Error processing ${path}: ${errorMessage(e)}`;
+            if (severity === 'warning') {
+                log.warn(message);
+            } else {
+                log.error(message);
+            }
             if (!failedItems.has(path)) {
                 failedItems.add(path);
                 failedCount++;
@@ -304,7 +309,7 @@ export class Processor {
         if (raw) {
             start();
             if (isObject(raw) && raw['_error']) {
-                return onError(item, raw['_error']);
+                return onError(item, raw['_error'], isRememberedMissing(raw) ? 'warning' : undefined);
             }
             return this.visitItem(item, raw, onLoaded, onError);
         }
@@ -317,7 +322,7 @@ export class Processor {
                     await rememberMissing(item, cacheOptions, e.message);
                 }
                 start();
-                onError(item, e);
+                onError(item, e, e instanceof ItemNotFoundError ? 'warning' : undefined);
                 return;
             }
             start();

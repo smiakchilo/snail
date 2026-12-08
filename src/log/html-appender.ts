@@ -14,6 +14,7 @@ export class HtmlAppender extends FileAppender {
     private readonly headerAppender: HeaderAppender;
     private readonly plainAppender: PlainAppender;
     private readonly tableAppender: TableAppender;
+    private hasResults = false;
 
     constructor(filePath: string) {
         super(filePath);
@@ -42,6 +43,7 @@ export class HtmlAppender extends FileAppender {
         }
         const label = args.length > 1 ? toCaption(String(first)) : '';
         const content = args.length > 1 ? toHtmlString(...args.slice(1)) : toHtmlString(...args);
+        this.hasResults = true;
         this.headerAppender.end();
         this.plainAppender.end();
         this.tableAppender.append(label, content);
@@ -78,6 +80,7 @@ export class HtmlAppender extends FileAppender {
             }
             return;
         }
+        this.hasResults = true;
         this.headerAppender.end();
         this.tableAppender.end();
         this.plainAppender.append(toHtmlString(...args));
@@ -101,6 +104,9 @@ export class HtmlAppender extends FileAppender {
     }
 
     async end(): Promise<number> {
+        if (!this.hasResults) {
+            this.info('0 results');
+        }
         this.headerAppender.end();
         this.plainAppender.end();
         this.tableAppender.end();

@@ -59,7 +59,7 @@ export class WalkingLister extends Lister {
             );
         }
         // Unreadable branches are normal in a large repository: they are skipped with a warning, the rest is listed
-        const failures = collectErrors(tree);
+        const failures = collectFailures(tree);
         if (failures.length) {
             log.warn(
                 `Listing ${effectivePath}: ${failures.length} resource(-s) could not be read; their descendants are not listed`,
@@ -150,12 +150,12 @@ function flattenTree(tree: TreeNode, acc: string[] = []): string[] {
     return acc;
 }
 
-function collectErrors(tree: TreeNode, acc: Array<{ path: string; reason: string }> = []) {
+function collectFailures(tree: TreeNode, acc: Array<{ path: string; reason: string }> = []) {
     if (tree._error) {
         acc.push({ path: tree.path, reason: tree._error });
     }
     for (const child of tree.children) {
-        collectErrors(child, acc);
+        collectFailures(child, acc);
     }
     return acc;
 }

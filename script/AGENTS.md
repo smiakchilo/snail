@@ -196,6 +196,9 @@ Property nodes have paths `node@name`; a multi-value property gives one node per
 | `log.screen(...)` / `log.debug(...)` | console only |
 | `log.withSpinner(fn, message)` | shows a spinner immediately while an async function runs; clears it on success or failure |
 
+HTML and CSV reports show `0 results` when no report line or table cell was written, even if a title or columns
+were declared. Check the console for errors: this message does not mean the scan succeeded.
+
 Idioms:
 - **One row per match:** write the complete record each time, starting with the first column (`log.cell('Page', …)`).
 - **One row per page with several matches (HTML):** write `Page` once, then `log.cell('Component', x)` per match;
