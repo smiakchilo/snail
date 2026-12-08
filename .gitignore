@@ -2,6 +2,7 @@
 .idea/
 docs/*
 !docs/USER-SCRIPT-API.md
+!docs/icon.png
 node_modules/
 
 script/*
