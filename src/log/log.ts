@@ -203,20 +203,32 @@ export function format(value: ReportFormat): void {
 }
 
 /**
+ * How often, in milliseconds, a spinner is redrawn; also the least time between changes of the path shown next to
+ * a listing spinner
+ */
+export const SPINNER_INTERVAL = 400;
+
+/**
  * Runs an asynchronous operation while a spinner with the elapsed time is shown on the console, for example
  * a long `fetch` chain made in `before()`. The spinner is removed when the operation settles, also when it fails
  *
  * @param proc - The operation to run
- * @param message - The text shown next to the spinner
+ * @param message - The text shown next to the spinner, or a function that returns it; the function is called each
+ * time the spinner is redrawn, so the text may change while the operation runs
  * @param timer - Provides the elapsed time that is displayed; a new timer started now is used by default
  * @returns What `proc` resolves to; a rejection of `proc` is passed on
  */
-export async function withSpinner<T>(proc: () => Promise<T>, message: string, timer: Timer = new Timer()): Promise<T> {
+export async function withSpinner<T>(
+    proc: () => Promise<T>,
+    message: string | (() => string),
+    timer: Timer = new Timer(),
+): Promise<T> {
+    const text = typeof message === 'function' ? message : () => message;
     consoleAppender.reset();
-    progress(message, { time: timer.elapsed() });
+    progress(text(), { time: timer.elapsed() });
     const interval = setInterval(() => {
-        progress(message, { time: timer.elapsed() });
-    }, 400);
+        progress(text(), { time: timer.elapsed() });
+    }, SPINNER_INTERVAL);
     try {
         return await proc();
     } finally {

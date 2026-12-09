@@ -1,6 +1,6 @@
 import { ASSETS, PAGES, fetchChildren } from './lister-walk.ts';
 import type { Strategy } from './lister-walk.ts';
-import { Lister, isAssetRoot } from './lister.ts';
+import { Lister, ListingProgress, isAssetRoot } from './lister.ts';
 import * as log from '../log/log.ts';
 import { fetch } from '../net.ts';
 import { Timer } from '../time.ts';
@@ -38,6 +38,7 @@ interface ListingState {
     requests: number;
     queries: number;
     splits: number;
+    progress: ListingProgress;
 }
 
 /**
@@ -58,6 +59,7 @@ export class QueryBuilderLister extends Lister {
             requests: 0,
             queries: 0,
             splits: 0,
+            progress: new ListingProgress(),
         };
         const concurrency = maxParallelNet(this.settings);
         const timer = new Timer();
@@ -71,7 +73,7 @@ export class QueryBuilderLister extends Lister {
                 );
                 return [...state.items].sort((a, b) => a.localeCompare(b));
             },
-            'Preparing content list',
+            () => state.progress.message(),
             timer,
         );
     }
@@ -108,6 +110,7 @@ async function readTopOfTree(state: ListingState, root: string, concurrency: num
         const expanded: string[] = [];
         await runPool(level, concurrency, async (path) => {
             state.requests++;
+            state.progress.request(path);
             let result: Awaited<ReturnType<typeof fetchChildren>>;
             try {
                 result = await fetchChildren(path, state.strategy);
@@ -203,6 +206,7 @@ async function fetchPage(
     });
     const url = `${state.server}/bin/querybuilder.json?${query}`;
     state.queries++;
+    state.progress.request(path);
     const response = await fetch(url);
     if (!response) {
         throw new QueryFailure(`No response from ${url}`, true);

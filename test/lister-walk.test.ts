@@ -101,3 +101,17 @@ test('pages outside the DAM are listed as before: the root and every nested cq:P
         '/content/site/en/home',
     ]);
 });
+
+test('the listing spinner names the requested path, changing it at most once per interval', async () => {
+    const { ListingProgress } = await load<typeof import('../src/lister/lister.ts')>('lister/lister');
+    const progress = new ListingProgress(100);
+    assert.equal(progress.message(), 'Listing content');
+    progress.request('/content/a');
+    assert.equal(progress.message(), 'Listing content');
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    assert.equal(progress.message(), 'Listing /content/a');
+    progress.request('/content/b');
+    assert.equal(progress.message(), 'Listing /content/a');
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    assert.equal(progress.message(), 'Listing /content/b');
+});

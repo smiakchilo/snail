@@ -1,4 +1,4 @@
-import { Lister, isAssetRoot } from './lister.ts';
+import { Lister, ListingProgress, isAssetRoot } from './lister.ts';
 import * as log from '../log/log.ts';
 import * as net from '../net.ts';
 import { TaskQueue } from '../task.ts';
@@ -52,7 +52,12 @@ export class WalkingLister extends Lister {
         const timer = new Timer();
         const effectivePath = this.effectivePath(path);
         const strategy = isAssetRoot(effectivePath) ? ASSETS : PAGES;
-        const tree = await getTree(effectivePath, maxParallelNet(this.settings), timer, strategy);
+        const progress = new ListingProgress();
+        const tree = await log.withSpinner(
+            () => getTree(effectivePath, maxParallelNet(this.settings), progress, strategy),
+            () => progress.message(),
+            timer,
+        );
         if (tree._error) {
             throw new Error(
                 `Error listing ${effectivePath}: the root could not be read (${tree._error}); list not cached`,
@@ -72,13 +77,16 @@ export class WalkingLister extends Lister {
     }
 }
 
-async function getTree(root: string, maxParallelTasks: number, timer: Timer, strategy: Strategy): Promise<TreeNode> {
+async function getTree(
+    root: string,
+    maxParallelTasks: number,
+    progress: ListingProgress,
+    strategy: Strategy,
+): Promise<TreeNode> {
     const resourceTree: TreeNode = { path: root, children: [], item: strategy.rootIsItem };
     const taskQueue = new TaskQueue(maxParallelTasks);
 
-    const onStart = (path: string): void => {
-        log.progress('Preparing list', `Fetching from ${path}`, { time: timer.elapsed() });
-    };
+    const onStart = (path: string): void => progress.request(path);
     const onSuccess = (node: TreeNode, children: Array<{ path: string } & ChildKind>): void => {
         for (const child of children) {
             const childNode: TreeNode = { path: child.path, children: [], item: child.item };

@@ -12,6 +12,37 @@ export function isAssetRoot(path: string): boolean {
     return path.startsWith('/content/dam');
 }
 
+/**
+ * Builds the spinner text of a listing: "Listing content" until a path is known, then "Listing <path>" with the path
+ * most recently requested. The shown path changes at most once per `interval` ms, so that it stays readable
+ */
+export class ListingProgress {
+    private requested = '';
+    private shown = '';
+    private shownAt = Date.now();
+    private readonly interval: number;
+
+    constructor(interval = log.SPINNER_INTERVAL) {
+        this.interval = interval;
+    }
+
+    /**
+     * Records the path that is being requested now
+     */
+    request(path: string): void {
+        this.requested = path;
+    }
+
+    message(): string {
+        const now = Date.now();
+        if (this.requested !== this.shown && now - this.shownAt >= this.interval) {
+            this.shown = this.requested;
+            this.shownAt = now;
+        }
+        return `Listing ${this.shown || 'content'}`;
+    }
+}
+
 export class Lister {
     readonly settings: Settings;
 
