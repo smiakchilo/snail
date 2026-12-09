@@ -13,7 +13,7 @@ write HTML or CSV reports. It runs locally; nothing is deployed to AEM.
 ## Get started
 
 1. Install the dependencies with `npm install`.
-2. Read [`script/AGENTS.md`](script/AGENTS.md), copy from `script/samples` to a script folder of your own (e.g., "my_project") the `_setup.ts` and, optionally, sample scripts. Adjust settings in `_setup.ts` to match your own AEM environment.
+2. Read [`script/AGENTS.md`](script/AGENTS.md), choose a project name, and copy `_setup.ts` and, optionally, sample scripts from `script/samples` into your own project folder (e.g., `script/my_project`). Adjust the copied `_setup.ts` to match your own AEM environment; leave `script/samples` unchanged.
 3. Run a script after reviewing its settings:
 
    ```powershell

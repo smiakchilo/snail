@@ -3,9 +3,9 @@
 Read this file first when your task is to **write, adapt or run a user script** (a "Snail script"). It is
 self-contained for that job. If you are changing the CLI itself (`src/`), read the root `AGENTS.md` instead.
 
-**First thing to check:** open `script/samples/_setup.ts`. If it still holds the WKND demo values
-(`SITE_ROOT = '/content/wknd/us/en'`, `url: 'http://localhost:4502'`), the project is not set up for the user's own
-site yet: run the onboarding in §3 before writing scripts.
+**First thing to check:** if not already provided, ask the user for the project name and check for its setup file at
+`script/<project>/_setup.ts`. If it does not exist or still contains WKND demo values, run the onboarding in §3
+before writing scripts. Never modify or delete anything in `script/samples/`.
 
 ## 1. What a script is
 
@@ -20,9 +20,13 @@ nothing on the server. Terminology: *item* = a downloaded page or asset; *statio
 
 1. **Read-only.** Scripts only read. Never send POST/PUT/DELETE or anything else that changes content. `fetch` and
    `fetchSync` from the API are for GET requests.
-2. **Ask before touching a real server.** A run logs in with real credentials and sends many parallel requests. Do
-   not start a run against an environment without the user's explicit permission for that run; prefer an offline
-   check (§9). Never run against production with a high `maxParallel`.
+2. **Real-server runs.** A run logs in with real credentials and sends many parallel requests. The user's explicit
+   request to run a script against an environment is permission for that run; do not ask for separate confirmation.
+   Do not start a real-server run without an explicit request or approval for that run; prefer an offline check (§9).
+   Never run against production with a high `maxParallel`.
+   Run real-world scripts in a standalone terminal for the operating system, such as Windows Terminal on Windows,
+   rather than a harness's built-in terminal or chat output. Use the harness terminal only if unavoidable; the
+   progress line and spinner need a terminal that renders ANSI escape sequences correctly.
 3. **No secrets in scripts or in git.** Connection data (`url`, `auth`, `proxy`) lives in the `ENVIRONMENTS` of
    `_setup.ts`. Never print it in chat or logs, and never commit real credentials (§3, "Credentials").
 4. Do not edit `src/`; the public API is everything exported by `src/api.ts`. Use nothing else from `src/`.
@@ -31,21 +35,28 @@ nothing on the server. Terminology: *item* = a downloaded page or asset; *statio
 
 ## 3. Onboarding: set up the project (setup wizard)
 
-`script/samples/_setup.ts` is the **single setup file** of the project: environments, shared settings, site
-constants and the node model. Edit it **directly** (no copies, no separate local file). New scripts go next to it in
-the same folder (they import `./_setup.ts`); the WKND samples there can be kept as examples or deleted.
+Each project has its own **single setup file**, `script/<project>/_setup.ts`: environments, shared settings, site
+constants and the node model. Start it by copying `script/samples/_setup.ts` into the project folder. New scripts
+go next to the copy and import `./_setup.ts`. The samples are read-only templates; never edit or delete them.
 
 Run these steps in order. In steps 2-3 act as a wizard: **ask the user** with the ask-user tool (never as plain
 text), one topic per form, offering a sensible default for every question, and only ask what you cannot read from the
 repository. Write down nothing the user has not answered; do not guess URLs, paths or credentials.
 
-1. **Check the state.** Read `_setup.ts` (see the note at the top of this file). Run `npm install` if
-   `node_modules` is missing. Node must be ≥ 22.18.
+1. **Choose the project and check the state.** Ask the user for the project name if not already provided; it is also
+   the folder name under `script/` and must not be `samples`. Check whether `script/<project>/_setup.ts` already
+   exists; if it does, read it rather than overwriting it. Otherwise create the project folder and copy
+   `script/samples/_setup.ts` there. Run `npm install` if `node_modules` is missing. Node must be ≥ 22.18.
 2. **Interview: connection** (feeds `ENVIRONMENTS` and `COMMON`)
-   - Which AEM instance(s): a name and base URL for each (local SDK `http://localhost:4502`, Cloud Service author
-     `https://author-pXXXXX-eXXXXXX.adobeaemcloud.com`, on-premise author, publish)? Scripts select an environment by
-     its name with `env`, so ask for the names the user will type (`local`, `dev`, `qa`...). Which one do the sample
-     scripts use (set it as their `env` and keep it first in `ENVIRONMENTS`)?
+   - Collect environments one at a time: first ask for its name (e.g. `local`, `dev`, `qa`), then ask for its address,
+     then ask whether to add another environment. Repeat until the user is done. Do not require a combined,
+     delimiter-separated list.
+   - When asking for an address, explain that it must be the server's base URL: `http://` or `https://` followed by
+     the domain or host and, if needed, a port (e.g. `http://localhost:4502` or
+     `https://author-pXXXXX-eXXXXXX.adobeaemcloud.com`). Do not include an internal path, query parameters, fragment
+     or credentials. If the answer is not a base URL, ask the user to correct it rather than guessing.
+   - Scripts select an environment by its name with `env`. If there is more than one, ask which the sample scripts
+     should use; set it as their `env` and keep it first in `ENVIRONMENTS`.
    - How to sign in. Local and on-premise: `auth: 'user:password'`. Adobe-hosted `*.adobeaemcloud.com`: leave `auth`
      out, a browser window opens for single sign-on. Is a proxy needed (`proxy`)?
    - Credentials: see "Credentials" below before writing any.
@@ -54,29 +65,23 @@ repository. Write down nothing the user has not answered; do not guess URLs, pat
      longer means the reverse. Values like `'30min'`, `'1d'`, `'7d'`.
    - Load: `maxParallelNet` (parallel network requests, default 16; `maxParallel` is the old name). `maxParallelDisk` (cache reads, default 16) rarely needs a change.
    - Preferred report format as the default (`format: 'html'` for reading, `'csv'` for spreadsheets), optional.
-3. **Interview: the site** (feeds the site data and `ProjectNode`)
+3. **Interview: the site** (feeds the site data)
    - The content root(s) of the pages to scan, for `SITE_ROOT` (e.g. `/content/mysite/en`), and of the assets, for
      `DAM_ROOT` (e.g. `/content/dam/mysite`). More than one root? Add constants.
-   - The components the user cares about (resource types such as `mysite/components/teaser`) for `COMPONENTS`;
-     it may be left short and extended per script.
-   - The public site URL and how a page path maps to it, for `getPublishUrl()`.
-   - Paths that hold test or sandbox content, for `isTest()`.
-   - Where redirects are stored, if not in `cq:redirectTarget`: then override `isRedirected()`.
-   - Anything else that makes a page "live" in this project: extend `isPublished()`.
-4. **Edit `_setup.ts`** with the answers. Keep its four numbered sections and banners. Keep `settings()` and the
-   `ProjectNode` name (the samples import them). If the sample scripts stay, update the `env: 'local'` line in each
-   to an environment that exists. Remove demo values that the answers replace; do not leave WKND data
-   mixed with the user's.
+4. **Edit the project's `_setup.ts`** with the answers. Keep its four numbered sections and banners. Keep
+   `settings()` and the `ProjectNode` name (the samples import them). If sample scripts are copied into the project,
+   update their `env: 'local'` lines to an environment that exists. Remove demo values that the answers replace;
+   do not leave WKND data mixed with the user's.
 5. **Verify offline.** `npm run typecheck` must be clean. No network is needed for it.
-6. **First run, with permission.** Ask the user to approve a first run (§2.2), preferably over a small subtree
-   (`path: '<one section of the site>'`) and `maxParallel` of 3-5. Run
-   `npm run snail -- samples/<name> --no-open` and read the printed report path. Confirm that sign-in, listing and
-   downloading work and that the cache fills `<storagePath>` (default `~/.snail`). Further runs of the same script
-   can use `cacheOnly: true` (§9).
-7. **First script.** Ask what the user wants to find or report; pick the closest sample (§10), copy it, adapt it and
-   check it offline (§9) before any further online run.
 
-Credentials: `script/samples/` is tracked by git, so a password written into `_setup.ts` can be committed by
+Onboarding ends after offline verification. Do not ask for component types, public URL mapping, test paths,
+redirect or publication rules, a first run, or a first script as part of the interview. If the user later requests
+a run against an AEM environment, that request is permission for the run (§2.2).
+
+At the end of setup, remind the user that many more settings can be configured in the project's `_setup.ts` or in
+an individual script's settings section, and that `script/samples/` contains examples.
+
+Credentials: a project folder may be tracked by git, so a password written into `_setup.ts` can be committed by
 accident. Ask the user which they prefer and record the answer: (a) read it from an environment variable, e.g.
 `auth: process.env.AEM_AUTH` (recommended; the user sets the variable outside the repository), (b) write it into
 `_setup.ts` and keep that change out of every commit. Never repeat a credential in chat, logs or documentation.
@@ -84,7 +89,7 @@ accident. Ask the user which they prefer and record the answer: (a) read it from
 Commands used later:
 
 ```powershell
-npm run snail -- samples/<name> --no-open     # REAL SERVER: ask first (§2.2); prints the report path
+npm run snail -- <project>/<name> --no-open   # REAL SERVER: explicit run request required (§2.2)
 npm run typecheck                             # type-checks every .ts script
 ```
 - `npm run snail -- <project>/<name>` resolves `script/<project>/<name>.ts`, then `.js`, `.mts`, `.mjs`. If both
@@ -262,8 +267,8 @@ Start from the closest sample. All run as `npm run snail -- samples/<name>`.
 | `custom-model-and-preprocessor.ts` | Extending the model class in a script, `settings.preprocessor` cleaning the JSON before the visit |
 | `component-after-component.ts` | A component that follows another inside a container (sibling order, parent/ancestor checks) |
 
-`_setup.ts` (environments, shared settings, site constants, `ProjectNode`, `settings()`) is the project's setup file;
-edit it as described in §3.
+`_setup.ts` (environments, shared settings, site constants, `ProjectNode`, `settings()`) is the sample setup template;
+copy it to the project folder and edit the copy as described in §3.
 
 ## 11. Where to read more
 
