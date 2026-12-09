@@ -35,7 +35,8 @@ export interface ContentCache {
      */
     listItems(root: string): Promise<string[]>;
     /**
-     * The cached list of item paths of a scan root, or `null` if absent or older than `maxAge`
+     * The cached list of item paths of a scan root, or `null` if absent or older than `maxAge`. The db drivers derive
+     * it from a listing of the root or of an ancestor, so a sub-root of a listed root has a list as well
      */
     readList(root: string, maxAge: Span): unknown;
     /**

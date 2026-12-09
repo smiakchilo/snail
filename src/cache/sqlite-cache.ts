@@ -10,16 +10,17 @@ import type { Span } from '../types.ts';
 import { errorMessage, isString } from '../utils.ts';
 import type { CacheDriverName, ContentCache } from './cache.ts';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+
+// The body of an item that was listed but not downloaded yet. It is never content: reads treat it as absent
+const PENDING = '{"_pending":true}';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS content (
-    id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, body TEXT NOT NULL, updated INTEGER NOT NULL
+    id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, body TEXT NOT NULL, updated INTEGER NOT NULL, listed INTEGER
 );
-CREATE TABLE IF NOT EXISTS lists (
-    id INTEGER PRIMARY KEY, root TEXT NOT NULL UNIQUE, items TEXT NOT NULL, updated INTEGER NOT NULL
-);
+CREATE TABLE IF NOT EXISTS listed_roots (root TEXT PRIMARY KEY, listed INTEGER NOT NULL);
 `;
 
 interface Statements {
@@ -27,8 +28,11 @@ interface Statements {
     writeItem: StatementSync;
     listAll: StatementSync;
     listSubtree: StatementSync;
-    readList: StatementSync;
-    writeList: StatementSync;
+    listedAll: StatementSync;
+    listedSubtree: StatementSync;
+    markListed: StatementSync;
+    readCoverage: StatementSync;
+    writeCoverage: StatementSync;
 }
 
 /**
@@ -64,7 +68,7 @@ export class SqliteCache implements ContentCache {
         assertStorable(itemPath);
         const row = this.prepared().readItem.get(itemPath);
         const body = row?.['body'];
-        if (!row || !(typeof body === 'string' || body instanceof Uint8Array)) {
+        if (!row || body === PENDING || !(typeof body === 'string' || body instanceof Uint8Array)) {
             return null;
         }
         if (maxAge && !isNewerThan(Number(row['updated']), maxAge)) {
@@ -90,25 +94,56 @@ export class SqliteCache implements ContentCache {
         }
         const prefix = root.replace(/\/+$/, '');
         const { listAll, listSubtree } = this.prepared();
-        const rows = prefix ? listSubtree.all({ root: prefix, from: prefix + '/', to: prefix + '0' }) : listAll.all();
+        const rows = prefix
+            ? listSubtree.all({ root: prefix, from: prefix + '/', to: prefix + '0', pending: PENDING })
+            : listAll.all(PENDING);
         return rows.map((row) => String(row['path'])).sort(compareDepthFirst);
     }
 
+    /**
+     * The list of a root is its subtree among the listed items, as of the freshest listing of the root or of one of
+     * its ancestors. A root that no fresh listing covers has no list, even if some of its items are cached
+     */
     readList(root: string, maxAge: Span): unknown {
-        const row = this.prepared().readList.get(root);
-        if (!row || typeof row['items'] !== 'string') {
+        const { readCoverage, listedAll, listedSubtree } = this.prepared();
+        let since = 0;
+        for (const candidate of coverageRoots(root)) {
+            const listed = Number(readCoverage.get(candidate)?.['listed']);
+            if (listed > since && (!maxAge || isNewerThan(listed, maxAge))) {
+                since = listed;
+            }
+        }
+        if (!since) {
             return null;
         }
-        if (maxAge && !isNewerThan(Number(row['updated']), maxAge)) {
-            return null;
-        }
-        return parseContent(row['items']);
+        const prefix = root.replace(/\/+$/, '');
+        const rows = prefix
+            ? listedSubtree.all({ root: prefix, from: prefix + '/', to: prefix + '0', since })
+            : listedAll.all(since);
+        return rows.length ? rows.map((row) => String(row['path'])).sort(compareDepthFirst) : null;
     }
 
+    /**
+     * Marks every item as listed now, adding a body-less entry for an item that is not cached, and records the root as
+     * listed. An item that was cached keeps its content and its age
+     */
     writeList(root: string, items: string[]): void {
+        const { markListed, writeCoverage } = this.prepared();
+        const db = this.connection();
+        const now = Date.now();
         try {
-            this.prepared().writeList.run(root, JSON.stringify(items), Date.now());
+            db.exec('BEGIN');
+            for (const item of items) {
+                markListed.run(item, PENDING, now, now);
+            }
+            writeCoverage.run(root.replace(/\/+$/, ''), now);
+            db.exec('COMMIT');
         } catch (e) {
+            try {
+                db.exec('ROLLBACK');
+            } catch {
+                // The transaction is already gone
+            }
             log.error(`Could not set the list of "${root}"`, errorMessage(e));
         }
     }
@@ -132,6 +167,14 @@ export class SqliteCache implements ContentCache {
         return this.statements;
     }
 
+    private connection(): DatabaseSync {
+        this.prepared();
+        if (!this.db) {
+            throw new Error(`The cache database ${this.location} is closed`);
+        }
+        return this.db;
+    }
+
     private openDatabase(): Statements {
         let db: DatabaseSync | undefined;
         try {
@@ -148,14 +191,22 @@ export class SqliteCache implements ContentCache {
                     'INSERT INTO content (path, body, updated) VALUES (?, ?, ?) ' +
                         'ON CONFLICT(path) DO UPDATE SET body = excluded.body, updated = excluded.updated',
                 ),
-                listAll: db.prepare('SELECT path FROM content'),
+                listAll: db.prepare('SELECT path FROM content WHERE body <> ?'),
                 listSubtree: db.prepare(
-                    'SELECT path FROM content WHERE path = :root OR (path >= :from AND path < :to)',
+                    'SELECT path FROM content WHERE (path = :root OR (path >= :from AND path < :to)) AND body <> :pending',
                 ),
-                readList: db.prepare('SELECT items, updated FROM lists WHERE root = ?'),
-                writeList: db.prepare(
-                    'INSERT INTO lists (root, items, updated) VALUES (?, ?, ?) ' +
-                        'ON CONFLICT(root) DO UPDATE SET items = excluded.items, updated = excluded.updated',
+                listedAll: db.prepare('SELECT path FROM content WHERE listed >= ?'),
+                listedSubtree: db.prepare(
+                    'SELECT path FROM content WHERE (path = :root OR (path >= :from AND path < :to)) AND listed >= :since',
+                ),
+                markListed: db.prepare(
+                    'INSERT INTO content (path, body, updated, listed) VALUES (?, ?, ?, ?) ' +
+                        'ON CONFLICT(path) DO UPDATE SET listed = excluded.listed',
+                ),
+                readCoverage: db.prepare('SELECT listed FROM listed_roots WHERE root = ?'),
+                writeCoverage: db.prepare(
+                    'INSERT INTO listed_roots (root, listed) VALUES (?, ?) ' +
+                        'ON CONFLICT(root) DO UPDATE SET listed = excluded.listed',
                 ),
             };
             this.db = db;
@@ -195,6 +246,41 @@ function validateMetadata(db: DatabaseSync, compress: boolean): void {
         throw new Error(
             `its schema version is ${version}, newer than the ${SCHEMA_VERSION} that this version understands`,
         );
+    }
+    if (version < SCHEMA_VERSION) {
+        upgradeSchema(db);
+    }
+}
+
+/**
+ * Version 1 kept a list of item paths per scan root in a `lists` table and had no `listed` column. Those lists are
+ * dropped: the next run lists once more, and the cached item content stays
+ */
+function upgradeSchema(db: DatabaseSync): void {
+    const hasListed = db
+        .prepare('PRAGMA table_info(content)')
+        .all()
+        .some((column) => column['name'] === 'listed');
+    if (!hasListed) {
+        db.exec('ALTER TABLE content ADD COLUMN listed INTEGER');
+    }
+    db.exec('DROP TABLE IF EXISTS lists');
+    db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run(String(SCHEMA_VERSION));
+}
+
+/**
+ * The root and its ancestors, nearest first, ending with the empty root of everything
+ */
+function coverageRoots(root: string): string[] {
+    const roots: string[] = [];
+    let current = root.replace(/\/+$/, '');
+    for (;;) {
+        roots.push(current);
+        const slash = current.lastIndexOf('/');
+        if (slash < 0) {
+            return roots;
+        }
+        current = current.slice(0, slash);
     }
 }
 

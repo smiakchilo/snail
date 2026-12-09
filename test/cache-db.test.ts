@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { copyFileSync, statSync } from 'node:fs';
+import { copyFileSync, mkdirSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { createWorkspace, load, srcUrl } from './helpers.ts';
 
@@ -53,6 +53,31 @@ test('T-CACHE-DB-SCHEMA: a database of a newer version is refused with a hint to
         },
     );
     await assert.rejects(cache.readItem('/x'), /cacheDriver: 'file'/);
+});
+
+test('T-CACHE-DB-UPGRADE: a version 1 database keeps its content, loses its old lists and gains listing support', async () => {
+    const dir = join(ws.dir, 'upgrade');
+    const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
+    const legacy = new SqliteCache(dir, url);
+    mkdirSync(dirname(legacy.location), { recursive: true });
+    const db = new DatabaseSync(legacy.location);
+    db.exec(`
+        CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE content (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, body TEXT NOT NULL, updated INTEGER NOT NULL);
+        CREATE TABLE lists (id INTEGER PRIMARY KEY, root TEXT NOT NULL UNIQUE, items TEXT NOT NULL, updated INTEGER NOT NULL);
+        INSERT INTO meta VALUES ('compression', 'none'), ('schema_version', '1');
+        INSERT INTO content (path, body, updated) VALUES ('/c/old', '{"jcr:primaryType":"cq:PageContent"}', ${Date.now()});
+        INSERT INTO lists (root, items, updated) VALUES ('/c', '["/c/old"]', ${Date.now()});
+    `);
+    db.close();
+
+    const cache = new SqliteCache(dir, url);
+    assert.deepEqual(await cache.readItem('/c/old'), page);
+    assert.equal(cache.readList('/c', '1d'), null, 'the old list is gone, so the root is listed again');
+    cache.writeList('/c', ['/c/old', '/c/new']);
+    assert.deepEqual(cache.readList('/c/', '1d'), ['/c/new', '/c/old']);
+    assert.deepEqual(await cache.listItems('/c'), ['/c/old'], 'an offline scan sees only downloaded content');
+    cache.close();
 });
 
 test('T-CACHE-DB-MISSING: an offline scan without a database names the file and an existing file cache', async () => {

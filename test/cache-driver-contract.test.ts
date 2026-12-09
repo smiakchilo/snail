@@ -109,3 +109,59 @@ for (const driver of ['file', 'db', 'db-gzip'] as const) {
         }
     });
 }
+
+for (const driver of ['db', 'db-gzip'] as const) {
+    const dir = `${root}/${driver}-listing`;
+    const withDriver = () => {
+        cache.selectCacheDriver(driver);
+        return cache.contentCache();
+    };
+
+    test(`T-CACHE-LISTING-${driver}: a listed root serves its sub-roots, and an unlisted sibling has no list`, () => {
+        const store = withDriver();
+        const items = ['us/en', 'us/en/a', 'us-x/en', 'de/de'].map((name) => `${dir}/country/${name}`);
+        store.writeList(`${dir}/country`, items);
+        assert.deepEqual(store.readList(`${dir}/country/us`, '1d'), [`${dir}/country/us/en`, `${dir}/country/us/en/a`]);
+        assert.deepEqual(store.readList(`${dir}/country/de/`, '1d'), [`${dir}/country/de/de`]);
+        assert.equal(store.readList(`${dir}/other`, '1d'), null, 'nothing listed it');
+        assert.equal(store.readList(dir, '1d'), null, 'an ancestor of a listed root is not covered');
+    });
+
+    test(`T-CACHE-LISTING-${driver}: cached items alone do not make a root listed`, () => {
+        const store = withDriver();
+        store.writeItem(`${dir}/partial/us/en`, page);
+        assert.equal(store.readList(`${dir}/partial`, '1d'), null);
+        assert.equal(store.readList(`${dir}/partial/us`, '1d'), null);
+    });
+
+    test(`T-CACHE-LISTING-${driver}: a listed item is not content until it is downloaded`, async () => {
+        const store = withDriver();
+        const kept = `${dir}/pending/kept`;
+        const fresh = `${dir}/pending/fresh`;
+        store.writeItem(kept, page);
+        store.writeList(`${dir}/pending`, [kept, fresh]);
+        assert.equal(await store.readItem(fresh), null);
+        assert.deepEqual(await store.readItem(kept), page, 'listing leaves the content of a cached item');
+        assert.deepEqual(await store.listItems(`${dir}/pending`), [kept], 'an offline scan skips the undownloaded');
+        store.writeItem(fresh, page);
+        assert.deepEqual(await store.readItem(fresh), page);
+        assert.deepEqual(store.readList(`${dir}/pending`, '1d'), [fresh, kept]);
+    });
+
+    test(`T-CACHE-LISTING-${driver}: a newer listing drops vanished items, an expired one is not used`, () => {
+        const store = withDriver();
+        const all = ['a', 'b', 'c'].map((name) => `${dir}/aging/${name}`);
+        store.writeList(`${dir}/aging`, all);
+        mock.timers.enable({ apis: ['Date'], now: Date.now() });
+        try {
+            mock.timers.tick(DAY / 2);
+            store.writeList(`${dir}/aging`, all.slice(0, 2));
+            assert.deepEqual(store.readList(`${dir}/aging`, '1d'), all.slice(0, 2));
+            mock.timers.tick(DAY);
+            assert.equal(store.readList(`${dir}/aging`, '1d'), null, 'the latest listing is older than a day');
+            assert.equal(store.readList(`${dir}/aging/a`, '1d'), null);
+        } finally {
+            mock.timers.reset();
+        }
+    });
+}
